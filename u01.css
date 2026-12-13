@@ -308,3 +308,26 @@ dialog::backdrop {background:#060d18cc}
   #screen .v18-news-filters button {min-height:44px}
   #screen [data-i1-appointment] button {width:100%}
 }
+
+/* Civic desk and simulated press. Use the same contrast and focus tokens as the V18 desk. */
+.arc,.arc-year{margin:16px 0;background:linear-gradient(120deg,#172e45,#102236);border-top:2px solid #ccaa76;scroll-margin-top:10px}
+.arc .arc-line,.arc-year .arc-line{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.arc-line>span,.arc-line small,.arc-year small{color:var(--muted);font-size:14px}
+.arc .arc-line>strong,.arc-year strong{color:var(--accent);font-size:18px}
+.arc p,.arc-year p{color:#d8e5ef;font-size:15px;margin:9px 0;max-width:78ch}
+.arc-tabs,.arc-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.arc-tabs button,.arc-buttons button{min-width:0;flex:1 1 auto;font-size:15px}
+.arc-tabs button[aria-pressed=true],.arc-buttons [aria-pressed=true]{background:#efc785;color:#102035;font-weight:700}
+.arc-buttons [aria-pressed=true] small{color:inherit}
+.arc .arc-flash,.arc-alert{padding:10px 13px;background:#0c1b2b;border-left:3px solid var(--blue);max-width:none}
+.arc-alert{border-color:var(--warn);color:#ffe0b3}
+.arc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:10px;margin:12px 0}
+.arc-grid section,.arc-result{padding:14px;background:#102135;border:1px solid var(--line);border-radius:8px}
+.arc-grid .arc-buttons{margin:8px 0 0}
+.arc-grid button{padding:8px 10px;font-size:14px}
+.arc progress{width:100%;accent-color:#e4c48e}
+.arc-item{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;border-bottom:1px solid var(--line);padding:10px 0}
+.arc-item small{color:var(--accent)}
+.arc-bio{background:#f1eade;color:#172c3c;border-radius:6px;white-space:pre-wrap;padding:18px;line-height:1.75;max-height:62vh;overflow:auto;overflow-wrap:anywhere}
+.arc summary{min-height:44px;padding:10px 0}
+@media(max-width:640px){.arc-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.arc-tabs button{font-size:14px;padding:7px}.arc .arc-item{display:grid}.arc{padding:13px}.arc .arc-bio{padding:12px}}
