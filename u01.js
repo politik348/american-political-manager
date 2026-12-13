@@ -18,7 +18,8 @@ export const icon = key => '<svg aria-hidden="true" class="u-icon" viewBox="0 0 
 
 export function startDesk(ctx,names,descriptions){
   const {L,esc,button}=ctx, saves=ctx.careers(), current=ctx.saved('career');
-  const due=ctx.study()?.reviews?.filter(r=>r.due<=Date.now()).length||0;
+  const studyRecord=ctx.study?.()??ctx.saved('collection');
+  const due=studyRecord?.reviews?.filter(r=>r.due<=Date.now()).length||0;
   const primary=(label,key,extra='')=>button(label,'lobby:'+key,'class="primary" '+extra);
   const full=!ctx.freeCareer();
   const play=current?primary(L('이어서 하기','Continue')+'  →','career'):'';
@@ -36,7 +37,7 @@ export function startDesk(ctx,names,descriptions){
     saves.map(({id,save:s})=>button('<b>'+esc(s.name)+'</b><small>'+date(s)+' · '+esc(s.state)+' · '+esc(s.party)+' · '+
       (modeLabel[s.mode]?L(...modeLabel[s.mode]):esc(s.mode))+'</small>','lobby:load:'+id)).join('')+'</section>':'';
   const cards=['tutorial','challenges','collection','quiz'].map(k=>{
-    const study=k==='quiz', saved=study?ctx.study()?.reviews?.length:ctx.saved(k);
+    const study=k==='quiz', saved=study?studyRecord?.reviews?.length:ctx.saved(k);
     const meta=study?L('복습 예정','Due for review')+' '+due:k==='tutorial'?L('첫 플레이 추천','Start here'):k==='challenges'?L('역사 선거','Historical races'):L('기록실','Archive');
     const title=study?L('반복 학습','Spaced practice'):L(...names[k]);
     const desc=study?L('얼굴, 이름, 소속 정당과 지역구를 짧은 퀴즈로 익힙니다.','Review faces, offices, parties and districts in short quizzes.'):L(...descriptions[k]);
