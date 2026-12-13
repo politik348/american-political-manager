@@ -24,12 +24,23 @@ export function makePilotUI(ctx,c,loadError){
   return out+B('기록실 목록','Back to archive','close')+'</section>';
  }
  function handle(a){const s=S();if(!s||loadError||!c)return false;const b=pilotBook(s),liveDate=encounterDate(s),date=archiveDate(s,liveDate,c.archiveHorizon);if(a.startsWith('jump:')){const id=a.slice(5).trim().toUpperCase();b.query=id;const ok=startPilot(s,c,id,date);b.searchError=ok?'':(!c.scenes.some(x=>x.id===id)?'missing':'future');return ok;}if(a.startsWith('suggest:')){const [,place,id]=a.split(':');return startSuggested(s,c,ctx.people(),liveDate,encounterSlot(s),place,id)}if(a.startsWith('start:'))return startPilot(s,c,a.slice(6),date);if(a.startsWith('answer:'))return answerPilot(s,c,a.slice(7),date);if(a==='close'){b.active=null;return true}if(a==='prev'||a==='next'){const pages=Math.max(1,Math.ceil(eligible(c,date,b.pack).length/10));b.page=Math.max(0,Math.min(pages-1,(b.page||0)+(a==='next'?1:-1)));return true}if(['pack:all','pack:P01','pack:P02'].includes(a)){b.pack=a.slice(5);b.page=0;return true}return false}
+ let bookState=null;
  function journal(){
   const s=S();if(!s||!c)return '';
   const b=pilotBook(s),contacts=Object.values(b.archiveContacts||{}),docs=Object.entries(b.documents||{});
+  if(bookState?.save!==s)bookState={save:s,query:'',sort:'recent',page:0};
+  const term=bookState.query.toLowerCase().trim();
+  const records=contacts.filter(x=>[x.name,x.id,...Object.keys(x.scenes||{})].join(' ').toLowerCase().includes(term));
+  if(bookState.sort==='name')records.sort((a,b)=>a.name.localeCompare(b.name));
+  else records.reverse();
+  const pages=Math.max(1,Math.ceil(records.length/32));
+  bookState.page=Math.max(0,Math.min(bookState.page,pages-1));
+  const controls='<form id="u-book" class="toolbar"><input type="search" name="lookup" aria-label="'+L('수첩 검색','Find a contact')+'" placeholder="'+L('이름, 인물·장면 ID','Name, person or scene ID')+'" value="'+esc(bookState.query)+'"><select name="order" aria-label="'+L('수첩 정렬','Contact order')+'"><option value="recent">'+L('최근 등록순','Last added')+'</option><option value="name" '+(bookState.sort==='name'?'selected':'')+'>'+L('이름순','By name')+'</option></select><button type="submit">'+L('찾기','Find')+'</button></form>'+
+    '<p role="status">'+records.length+' · '+(bookState.page+1)+' / '+pages+'</p>'+
+    (pages>1?button(L('이전','Previous'),'ui:book-prev',bookState.page?'':'disabled')+button(L('다음','Next'),'ui:book-next',bookState.page+1<pages?'':'disabled'):'');
   const disclaimer=L('일반 인물 초상 — 사건 당시 사진 아님','General portrait — not an event photograph');
   const figure=(x,kind,src,credit,alternates=[])=>'<figure class="encounter-person" data-i1-notebook-person="'+esc(x.id)+'" data-portrait-kind="'+kind+'"><img class="portrait" loading="lazy" src="'+src+'" data-i1-alternates="'+esc(JSON.stringify(alternates))+'" alt="'+esc(x.name)+'" onerror="const a=JSON.parse(this.dataset.i1Alternates||\'[]\');if(a.length){this.dataset.i1Alternates=JSON.stringify(a.slice(1));this.src=a[0]}else{this.hidden=true;this.nextElementSibling.hidden=false}"><span hidden>'+L('사진 없음','Portrait unavailable')+'</span><figcaption><p>'+esc(x.name)+' · '+L('기록','Records')+' '+Object.keys(x.scenes||{}).length+'</p><small>'+disclaimer+'</small>'+credit+'</figcaption></figure>';
-  return '<details class="panel encounter-journal" id="i1-notebook"><summary>'+L('역사 대화 인물·문서 수첩','Historical dialogue people and documents')+' · '+contacts.length+' / '+docs.length+'</summary><p>'+L('기록실 학습 이력이며 실제 현직자 인맥 수치와 구분됩니다.','Archive learning history, separate from live political contacts.')+'</p>'+contacts.slice(0,50).map(x=>{
+  return '<details class="panel encounter-journal" id="i1-notebook"><summary>'+L('역사 대화 인물·문서 수첩','Historical dialogue people and documents')+' · '+contacts.length+' / '+docs.length+'</summary><p>'+L('기록실 학습 이력이며 실제 현직자 인맥 수치와 구분됩니다.','Archive learning history, separate from live political contacts.')+'</p>'+controls+'<div class="u-book-cards">'+records.slice(bookState.page*32,bookState.page*32+32).map(x=>{
    const bundled=ctx.bundledPhoto?.(x.id),local=ctx.p1Photo?.(x.id);
    if(bundled)return figure(x,'bundled','./'+esc(bundled.file),'<small>'+esc(bundled.rights||'')+' · <a href="'+safeUrl(bundled.source)+'" target="_blank" rel="noopener">'+L('사진 출처','Photo source')+'</a></small>');
    if(local)return figure(x,'p1','./'+esc(local.path),ctx.p1Credit(local));
@@ -37,8 +48,13 @@ export function makePilotUI(ctx,c,loadError){
    if(!p)return '<p>'+esc(x.name)+' · '+L('기록','Records')+' '+Object.keys(x.scenes||{}).length+'</p>';
    const urls=portraitUrls(p);
    return figure(x,'remote',safeUrl(urls[0]),'<small>'+esc(p.date)+' · '+esc(p.credit)+' · '+esc(p.rights)+' · <a href="'+safeUrl(p.metadata)+'" target="_blank" rel="noopener">'+L('출처','Source')+'</a></small>',urls.slice(1));
-  }).join('')+docs.slice(-50).map(([id,x])=>'<p>'+esc(id+' · '+x.sceneDate+' · '+x.key)+'</p>').join('')+'</details>';
+  }).join('')+'</div>'+docs.slice(-50).map(([id,x])=>'<p>'+esc(id+' · '+x.sceneDate+' · '+x.key)+'</p>').join('')+'</details>';
  }
 
- return {render,handle,journal};
+ function updateBook(form,delta=0){
+   if(!bookState)return;
+   if(form){bookState.query=form.elements.lookup.value;bookState.sort=form.elements.order.value;bookState.page=0}
+   else bookState.page+=delta;
+  }
+  return {render,handle,journal,updateBook};
 }
