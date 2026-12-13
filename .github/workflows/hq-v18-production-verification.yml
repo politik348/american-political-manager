@@ -1,0 +1,64 @@
+name: V18 HQ production verification
+on:
+  push:
+    branches: [hq-v18-production-verification]
+    paths: ['.github/workflows/hq-v18-production-verification.yml','tests/hq-v18-live-resources.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      APM_URL: https://politik348.github.io/american-political-manager/
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 75c36f0ac5b74fadc0beae549c3e53f3db8337c0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Verify deployed release bytes against approved main
+        run: |
+          cat > tests/hq-v18-live-resources.mjs <<'JS'
+          import fs from 'node:fs';
+          import crypto from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const base=process.env.APM_URL;
+          const paths=['index.html','sw.js','i1-pilot-app.js','i1-pilot-ui.js','p1-portrait-index.js','data/p1-connected.json','data/v18-news.json','data/v18-news-index.json','data/v18-news-metadata.json','data/dialogue-packs/i1-index.json'];
+          const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+          async function check(path){
+           const url=new URL(path,base);url.searchParams.set('release-check','75c36f0ac5b74');
+           const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(30000)});
+           assert.equal(response.status,200,path);const bytes=Buffer.from(await response.arrayBuffer()),expected=fs.readFileSync(path);
+           assert.equal(hash(bytes),hash(expected),path+' public bytes differ from merged commit');
+           return {path,status:response.status,bytes:bytes.length,sha256:hash(bytes)};
+          }
+          let error;
+          for(let i=0;i<15;i++){try{console.log('Live version check',JSON.stringify(await check('sw.js')));error=null;break}catch(e){error=e;console.log('Pages not yet serving release:',e.message);if(i<14)await new Promise(r=>setTimeout(r,12000));}}
+          if(error)throw error;
+          for(const p of paths)console.log('LIVE_RESOURCE',JSON.stringify(await check(p)));
+          const rows=JSON.parse(fs.readFileSync('data/p1-connected.json'));
+          assert.equal(rows.length,5038);
+          for(const p of rows.filter((_,i)=>i%200===0))console.log('LIVE_PORTRAIT',JSON.stringify(await check(p.path)));
+          console.log('LIVE CONTENT MATCH',JSON.stringify({photos:rows.length,checkedSample:rows.filter((_,i)=>i%200===0).length,commit:'75c36f0ac5b74fadc0beae549c3e53f3db8337c0'}));
+          
+          JS
+          node tests/hq-v18-live-resources.mjs
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Live public site desktop and mobile regression
+        run: |
+          status=0
+          for script in tests/browser-p1-connected.mjs tests/browser-i1-r7-notebook.mjs tests/browser-i1.mjs tests/browser-i1-r4.mjs tests/browser-v18.mjs tests/browser-v18-news.mjs; do
+            echo "LIVE_TEST_START $script"
+            if node "$script"; then echo "LIVE_TEST_PASS $script"; else echo "LIVE_TEST_FAIL $script"; status=1; fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hq-v18-live-browser
+          path: browser-*.png
+          if-no-files-found: ignore
