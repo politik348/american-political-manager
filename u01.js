@@ -39,10 +39,11 @@ export function startDesk(ctx,names,descriptions){
   const cards=['tutorial','challenges','collection','quiz'].map(k=>{
     const study=k==='quiz', saved=study?studyRecord?.reviews?.length:ctx.saved(k);
     const meta=study?L('복습 예정','Due for review')+' '+due:k==='tutorial'?L('첫 플레이 추천','Start here'):k==='challenges'?L('역사 선거','Historical races'):L('기록실','Archive');
+    const enter={tutorial:['연습 시작','Try tutorial'],challenges:['선거 선택','Pick a race'],collection:['도감 열기','Browse'],quiz:['학습 시작','Practice']};
     const title=study?L('반복 학습','Spaced practice'):L(...names[k]);
     const desc=study?L('얼굴, 이름, 소속 정당과 지역구를 짧은 퀴즈로 익힙니다.','Review faces, offices, parties and districts in short quizzes.'):L(...descriptions[k]);
     return '<article class="u-mode '+(study?'apm-study-entry':'')+'" data-lobby-mode="'+k+'"><div>'+icon(k)+'<small>'+meta+'</small></div>'+
-      '<h2>'+title+'</h2><p>'+desc+'</p>'+button((saved?L('이어서 하기','Continue'):title+' '+L('시작','Start'))+'  →','lobby:'+k)+
+      '<h2>'+title+'</h2><p>'+desc+'</p>'+button((saved?L('이어서 하기','Continue'):L(...enter[k]))+'  →','lobby:'+k)+
       (saved&&k==='tutorial'?button(L('처음부터 다시','Restart tutorial'),'lobby:new:tutorial'):'')+'</article>';
   }).join('');
   return hero+list+'<div class="u-modes">'+cards+'</div>';
@@ -51,7 +52,8 @@ export function startDesk(ctx,names,descriptions){
 export function deskNav({L,button},staff,blocked){
   const links=[['home','집무실','Office'],['news','정치 뉴스','News'],['journal','인연 기록','Journal']];
   if(!blocked){
-    if(staff)links.push(['career','의원실·캠프','Jobs']);
+    links.splice(1,0,['time','진행','Advance']);
+    if(staff)links.push(['career','채용','Jobs']);
     links.push(['save','저장 관리','Saves']);
   }
   return '<div class="nav-groups u-dock">'+links.map(([k,ko,en])=>button(icon(k)+L(ko,en),'ui:'+k,'data-jump="'+k+'"')).join('')+
@@ -70,12 +72,16 @@ function top(){
   find('#screen').focus({preventScroll:true});
   window.scrollTo(0,0);
 }
-const targets={home:'.v18-calendar',news:'.v18-news-center',journal:'#u-journal',career:'[data-staff-market]',save:'.v18-foot',
+const targets={time:'.v18-next',home:'.v18-calendar',news:'.v18-news-center',journal:'#u-journal',career:'[data-staff-market]',save:'.v18-foot',
   work:'.v18-actions',results:'.election-night',notebook:'#i1-notebook',archive:'.v18-news-center details',actions:'.guided-step, #quarter-actions'};
 export function jump(key){
   if(key==='home')top();
   else if(targets[key])reveal(find(targets[key]));
-  document.querySelectorAll('.u-dock [data-jump]').forEach(b=>b.classList.toggle('active',b.dataset.jump===key));
+  document.querySelectorAll('.u-dock [data-jump]').forEach(b=>{
+    b.classList.toggle('active',b.dataset.jump===key);
+    if(b.dataset.jump===key)b.setAttribute('aria-current','location');
+    else b.removeAttribute('aria-current');
+  });
 }
 
 // Renders replace #screen. Keep keyboard context, open sections and unfinished searches.
@@ -97,9 +103,9 @@ export function beforeView(){
     search:find('#search')?.value, pos:focused?.selectionStart};
 }
 export function afterView(old,key,L){
-  const screen=find('#screen'), changed=key!==previous;
+  const screen=find('#screen'), first=!previous, changed=key!==previous;
   previous=key;
-  if(!changed){
+  if(!changed&&old.focus!=='#language'){
     for(const d of screen.querySelectorAll('details[id], [data-staff-market] details, details[data-section]')){
       const pair=old.open.find(([k])=>k===(d.id||d.dataset.section||d.querySelector('summary')?.textContent));
       if(pair)d.open=pair[1];
@@ -124,7 +130,7 @@ export function afterView(old,key,L){
   if(status){reveal(status);return}
   if(old.focus.startsWith('[data-person-open'))origin=old.focus;
   if(old.action==='closeprofile'&&origin&&find(origin)){reveal(find(origin));return}
-  if(changed){top();return}
+  if(changed){if(!first)top();return}
   if(old.search!==undefined&&find('#search')&&old.action!=='ui:clear')find('#search').value=old.search;
   const action=old.action;
   if(action.startsWith('v18:news:read:'))return reveal(find('.v18-news-detail'));
@@ -132,7 +138,11 @@ export function afterView(old,key,L){
   if(/^v18:news:(next|prev)$/.test(action))return reveal(find('.u-results'));
   if(action==='v18:next'||/^v18:calendar:(ack|close)$/.test(action))return top();
   if(action.startsWith('v18:calendar:answer:'))return reveal(find('.encounter-result,.v18-feedback'));
-  if(action.startsWith('v18:work:')||action==='v18:election')return reveal(find('.v18-feedback'));
+  if(action.startsWith('v18:work:')||action==='v18:election'){
+    const info=find('.v18-feedback');
+    if(info){info.tabIndex=-1;info.focus({preventScroll:true});info.scrollIntoView({block:'nearest'})}
+    return;
+  }
   if(/^v18:(apply|campaign):/.test(action))return reveal(find('[data-staff-market] [role=status]'));
   if(action==='v17:reveal')return reveal(find('.election-night'));
   if(['search','prev','more','ui:clear'].includes(action))return reveal(find('#u-directory-count'));

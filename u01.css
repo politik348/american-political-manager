@@ -245,3 +245,50 @@ dialog::backdrop {background:#060d18cc}
 }
 @media(prefers-reduced-motion:reduce){.v18-feedback,.race-bar i,.race-bar b {animation:none;transition:none}}
 @media(forced-colors:active){button.active,[aria-pressed=true] {outline:2px solid Highlight}}
+
+/* Focused controls, labeled photo credits and narrow screens. */
+.u-directory .toolbar input[type=checkbox] {min-width:19px;flex:none;margin-right:4px}
+.u-filters label {margin:0}
+.u-credit {margin-top:5px;font-size:13px;max-width:100%}
+.u-credit summary {color:var(--blue);font-weight:500;font-size:13px}
+.u-contact,.v18-conversation .u-cast .v18-person {display:grid;grid-template-columns:auto minmax(0,1fr);text-align:left;align-items:center;justify-items:start;gap:10px}
+.u-contact .u-credit,.u-cast .u-credit {grid-column:1/-1;grid-row:2}
+.u-contact:not(:has(img)),.v18-conversation .u-cast .v18-person:not(:has(img)) {grid-template-columns:1fr}
+.u-cast .v18-person {width:100%;padding:12px}
+.v18-conversation .u-cast {grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
+.v18-major-news button,.v18-newspaper button {margin:8px 0 8px 12px}
+.v18-news-row button,.apm-person-card .details button {min-height:44px}
+.u-dock [data-jump=time] {color:var(--accent)}
+#sidebar .nav-groups [data-jump=time] {color:var(--accent);background:#362f26}
+.u-hero::before {background-image:linear-gradient(90deg,#102238 36%,#102238b0 48%,#10223800 69%),url('./u01-capitol.svg')}
+@media(min-width:1120px){
+  #startform {grid-template-columns: .85fr 1.15fr}
+  #startform .v18-setup-politics .v18-setup-fields {grid-template-columns:minmax(0,.77fr) minmax(0,1.23fr)}
+}
+@media(max-width:900px){
+  #sidebar .nav-sub {grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
+  #sidebar .nav-sub button {font-size:13px}
+  #sidebar .u-dock button,#sidebar .u-dock button[data-action="lobby:back"] {font-size:12px;min-height:56px}
+  #sidebar .u-dock [data-jump=save] {display:none}
+}
+@media(max-width:640px){
+  .u-hero::before {background:linear-gradient(90deg,#102238f5,#10223888 77%,#10223844),linear-gradient(0deg,#102238 5%,transparent 85%),url('./u01-capitol.svg') top right -122px / auto 234px no-repeat}
+  .u-hero p {color:#f2f6fc}
+  .u-hero h1 {font-size:clamp(32px,9.6vw,48px)}
+  #sidebar .nav-sub button {min-height:44px}
+  .v18-news-row button {min-height:44px}
+  .v18-major-news button,.v18-newspaper button {margin:14px 0 0;display:block;width:100%}
+  .u-cast .v18-person {gap:6px}
+  .v18-conversation .v18-person img {width:62px;height:76px}
+  .u-cast .u-credit {margin:0}
+  .u-cast .u-credit summary {min-height:38px;padding:6px}
+  .u-directory .toolbar {gap:8px;margin-top:8px}
+  .u-directory .toolbar label {margin:0}
+  .v18-mission h2 {font-size:20px}
+  .v18-mission p {font-size:15px}
+  .v18-mission summary {padding:6px 0}
+}
+@media(max-width:355px){
+  .u-mode {display:flex}
+  #sidebar .u-dock button,#sidebar .u-dock button[data-action="lobby:back"] {font-size:11px}
+}
