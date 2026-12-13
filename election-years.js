@@ -1,3 +1,4 @@
+import {alternateBonus,noteRace} from './career-story.js';
 // Original fictional campaign constraints. The historical candidate pairs,
 // winners and source URLs continue to come exclusively from challenges.json.
 const themes=[
@@ -68,4 +69,25 @@ export function yearPanel(r,L,button){
  }).join('');
  const detail=route.resolved?L('판정 기준 활동','Target action')+' · '+L(...moves[route.key]):r.week>p.week||r.finished?'':L('해당 주에 고른 활동을 실행하세요. 성공 보너스는 표시 구역, 실패 비용은 전 구역에 적용됩니다.','Play the selected move that week. Bonuses apply to the marked areas, penalties to all.')+'<div class="arc-buttons">'+controls+'</div>';
  return '<section class="panel arc-year">'+heading+'<p>'+detail+'</p><small>'+L('가상 시나리오','Fictional scenario')+' · '+explain+'</small></section>';
+}
+
+// The original campaign engine also ships as an immutable 17.8 release.
+// Apply effects only at validated V18 week boundaries.
+export function campaignAction(s,key,dispatch){
+ const before=s.politics?.active;
+ if(key.startsWith('route:'))return !!before&&chooseRoute(before,Number(key.slice(6)));
+ if(key==='week'&&before?.used&&!before.finished&&!before.returns){
+   const msg=s.politics.inbox.find(m=>m.race===before.id&&m.week===before.week);
+   if(msg?.choice!==null&&(![3,6].includes(before.week)||(before.debate?.week===before.week&&before.debate.step===3)))resolveRoute(before);
+ }
+ const ok=dispatch(key);
+ if(!ok)return false;
+ const r=s.politics?.active;
+ if(key.startsWith('rival:')&&s.mode==='alternate'&&r&&r!==before&&!r.challenge&&!r.tutorial){
+   const bonus=alternateBonus(s);
+   r.teamBonus+=bonus;r.poll+=bonus;r.history[0].poll=Math.round(r.poll*10)/10;
+   for(const area of r.dynamics.arenas)area.share+=bonus;
+ }
+ if(key==='reveal'&&r?.finished)noteRace(s,r);
+ return true;
 }
