@@ -1,0 +1,3 @@
+# P1 integration into current V18 main
+
+Based on main f6b28c323b20341cd3abd3053da4b8da7c3093df. Ported only photo data, offline validator and targeted exact-ID rendering changes from PR #8; no rollback of V18 career, news, study, calendar, or save-slot logic. Includes 5,038 acquired assets; regenerates connected list against current roster with strict license normalization and runs real local notebook/card/profile tests. Old acquisition workflow is not ported; original PR #8 retains history. No merge or deployment until HQ approval and CI verification. Individual visual review remains pending.
