@@ -1,3 +1,4 @@
+import {routineChoice} from './career-story.js';
 import {newsState,ingestNews,newsOnDate,nextNewsDate,markNews,indexOfNews} from './v18-news.js';
 // UTC date arithmetic; only protected careers use this calendar in preview 2.
 import {career18,protectedMode,next18,canLocalElection,staffDialogueReward,changeCareerTrust} from './v18-career.js';
@@ -37,6 +38,12 @@ export function advanceDesk(s,news,catalog){
  const start=c.date,turn=s.year*4+s.quarter;
  let skipped=0,ok=false;
  for(let step=0;step<32;step++){
+   // Split a fast interval straddling a quarter so the first eight-day
+   // historical window cannot move behind an election or the end of 2026.
+   if(c.pace==='fast'&&!c.secondWindow&&c.nextChat>boundary(s)){
+     const half=addDays(c.nextChat,-8);
+     if(half>=c.date&&half<=boundary(s)){c.nextChat=half;c.secondWindow=true}
+   }
    if(!continueCalendar(s,news,catalog))break;
    ok=true;
    const p=c.pending;
@@ -64,7 +71,9 @@ export function ackNews(s,news){const c=calendar18(s),n=c.pending?.kind==='news'
 export function answerCalendar(s,choice,catalog){const c=calendar18(s),d=career18(s),p=c.pending;if(!p||p.answered)return false;let xp=0,trust=0,energy=0;
 if(p.kind==='scene'){if(!catalog||!answerPilot(s,catalog,choice,c.date))return false;const a=pilotBook(s).active;p.correct=a.correct;xp=a.correct?10:4;trust=a.correct?2:0;const v=catalog.scenes.find(x=>x.id===p.id);for(const person of v.cast){if(!person.id)continue;const old=c.contacts[person.id]||{name:person.name,count:0,last:null};old.count++;old.last=c.date;c.contacts[person.id]=old}}
 else if(p.kind==='chat'){const delta={research:[8,1,-4],collaborate:[5,3,-3],defer:[0,0,4]}[choice];if(!delta||s.energy+delta[2]<0)return false;[xp,trust,energy]=delta}else return false;
-s.energy=Math.max(0,Math.min(100,s.energy+energy));if(s.mode==='staff'){({xp,trust}=staffDialogueReward(s,p.kind==='scene'?!!p.correct:choice!=='defer'));}else{d.xp+=xp;trust=changeCareerTrust(s,d,trust>0?1:0);}p.answered=true;p.choice=choice;p.reward={xp,trust,energy};c.conversations.push({date:c.date,kind:p.kind,id:p.id||genericEvent(p.index).key,choice,correct:p.correct??null});return true}
+s.energy=Math.max(0,Math.min(100,s.energy+energy));if(s.mode==='staff'){({xp,trust}=staffDialogueReward(s,p.kind==='scene'?!!p.correct:choice!=='defer'));}else{d.xp+=xp;trust=changeCareerTrust(s,d,trust>0?1:0);}p.answered=true;p.choice=choice;p.reward={xp,trust,energy};
+ if(p.kind==='chat'){const bonus=routineChoice(s,choice);if(bonus)p.reward.bonus=bonus}
+ c.conversations.push({date:c.date,kind:p.kind,id:p.id||genericEvent(p.index).key,choice,correct:p.correct??null});return true}
 export function closeCalendar(s){const c=calendar18(s);if(!c.pending?.answered)return false;
  if(c.pending.kind==='scene')pilotBook(s).active=null;
  if(c.pending.checkAgain){c.nextChat=c.date;c.secondWindow=true}

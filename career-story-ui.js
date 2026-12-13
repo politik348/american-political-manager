@@ -11,6 +11,9 @@ function headline(s,n,L){
  const id=n.id,person=n.name,office=title(s,id,L);
  const district=regions[id]?L(...regions[id]):'',bill=agendas[id]?L(...agendas[id].title):'';
  const items={
+  hearing:[person+'에게 마지막 공청회 발언권을 배정',person+' takes the last hearing slot'],
+  brief:['서면 접수 대신 의원 브리핑 참석','Took the briefing instead of filing testimony'],
+  bus:[person+(id?'의 단축 노선안 채택, 외곽 정류장 제외':'의 주말 막차 시범 운행안 채택'),person+(id?' backs a shorter route without outer stops':' wins a weekend night bus pilot')],
   visit:[person+'와 '+district+' 현장 간담회 개최','Local meeting with '+person+' · '+district],
   pledge:[district+' 방문을 약속하고 '+person+'의 지원 확보',person+' backs a promised '+district+' visit'],
   kept:[person+'와의 약속 이행, '+district+' 협력 확대','Promise to '+person+' kept in '+district],
@@ -48,6 +51,9 @@ export function biography(s,L){
    const defeat=events.findIndex(x=>!x.won),back=defeat>=0&&events.slice(defeat+1).find(x=>x.won);
    if(back)lines.push(L('낙선 후 '+back.year+'년에 다시 당선됐다.','Returned to office in '+back.year+' after defeat.'));
  }
+ const span=(a.retired||turn(s))-a.started+1;
+ lines.push(L('기록된 활동 기간','Recorded career')+' · '+span+L('분기',' quarters'));
+ if(d?.awards?.length)for(const item of d.awards.filter(x=>['hire','promotion'].includes(x.type)))lines.push(item.year+' Q'+item.quarter+' · '+title(s,item.rank,L));
  if(a.allies[ally])lines.push(L('가장 강한 지역 기반','Strongest local tie')+' · '+L(...regions[ally])+' / '+contacts[ally]);
  lines.push(L('약속 이행','Kept')+' '+a.kept+' · '+L('불이행','Missed')+' '+a.broken+' · '+L('가상 주 법안 가결','State bills passed')+' '+a.passed);
  for(const b of a.bills)lines.push(b.year+' · '+L(...agendas[b.topic].title)+' / '+L(...stages[b.stage]));
@@ -72,10 +78,24 @@ export function storyPanel(s,ctx,view){
  const info=spent?L('이번 분기 추가 일정 종료','No more civic actions this quarter'):L('분기별 추가 일정 1회','1 civic action this quarter');
  const latest=a.paper[0];
  const news=n=>dateText(n.turn)+' · '+headline(s,n,L);
+ function casework(){
+   if(s.mode==='alternate')return '';
+   const cw=a.casework;
+   if(cw?.phase===3||(!cw&&(a.promise||now>8106)))return '';
+   let content='';
+   if(!cw)content=note(L('폐지 위기의 심야 버스. 공청회 발언권이 하나 남았습니다. 나머지 사람의 자료는 다음 분기에 직접 제출하기로 약속합니다.','A night bus may be cut. Give one witness the last hearing slot and promise to file the other’s statement next quarter.'))+
+      rows(action('Nora · '+L('야간 근무자','Night workers'),'case:0')+action('Eli · '+L('배차 담당자','Dispatcher'),'case:1'));
+   else if(cw.phase===1&&now===cw.due)content=note(L('제출 마감과 의원 브리핑이 겹칩니다. 한 곳만 갈 수 있습니다.','The filing deadline conflicts with the office briefing. Choose one.'))+
+     rows(action(L('자료 제출 · 약속 이행','File · keep promise'),'visit:'+(1-cw.witness))+action(staff?L('브리핑 · 추천서','Briefing · reference'):L('브리핑 · 농촌 활동 +3','Briefing · rural reach +3'),'brief'));
+   else if(cw.phase===2&&now>cw.due)content=note(L('시범 노선 하나가 승인됩니다. 약속을 어긴 상대는 협조하지 않습니다. 선택한 지역 인맥 +2.','Choose one pilot. A witness you let down will decline. Gain 2 local ties.'))+
+     rows([0,1].map(i=>action((i?'Eli · ':'Nora · ')+(i?L('매일 단축 노선','Daily short route'):L('주말 막차','Weekend night bus')),'route:'+i,!cw.kept&&i!==cw.witness)).join(''));
+   else content=note(L('다음 분기에 후속 결정이 열립니다.','The next decision opens next quarter.'));
+   return '<section class="arc-result"><b>'+L('지역구 사건 · 막차를 기다리는 사람들','District case · The last bus')+'</b>'+content+'</section>';
+ }
  function network(){
    return line(L('지역 기반과 평판','Local ties and standing'),L('평판 ','Standing ')+a.standing+' · '+L('이행 ','Kept ')+a.kept+' / '+L('불이행 ','Missed ')+a.broken)+
    note(L('방문하면 인맥이 쌓입니다. 약속은 즉시 지역 활동 2회를 인정받지만 다음 분기까지 방문하지 않으면 평판이 3 하락합니다.','Visit to build ties. Pledges count as two visits now. Visit by next quarter or lose 3 standing.'))+
-   (staff?note(a.referral?L('추천서 보유 · 다음 의원실 지원 확률 +12%p (최대 82%)','Reference ready · next office application +12 pp (cap 82%)'):L('인맥 2점을 사용해 의원실 지원 추천서를 받을 수 있습니다.','Spend 2 ties for a reference on the next application.')):state?note(L('선거 탭에서 지역별 예상 득표율과 경쟁자를 확인하세요.','Check regional projections and your challenger under Race.')):note(L('다음 가상 선거의 출발점 보정','Next campaign starting adjustment')+' '+alternateBonus(s)))+
+   casework()+(staff&&a.portfolio?note(L('지원 자료 준비 완료 · 의원실 지원 +5%p','Portfolio ready · next application +5 pp')):'')+(staff?note(a.referral?L('추천서 보유 · 다음 의원실 지원 확률 +12%p (최대 82%)','Reference ready · next office application +12 pp (cap 82%)'):L('인맥 2점을 사용해 의원실 지원 추천서를 받을 수 있습니다.','Spend 2 ties for a reference on the next application.')):state?note(L('선거 탭에서 지역별 예상 득표율과 경쟁자를 확인하세요.','Check regional projections and your challenger under Race.')):note(L('다음 가상 선거의 출발점 보정','Next campaign starting adjustment')+' '+alternateBonus(s)))+
    '<div class="arc-grid">'+contacts.map((who,i)=>'<section>'+line(who,L(...regions[i]))+
    note(L('인맥 ','Ties ')+a.allies[i]+' / 5 · '+L('활동 ','Reach ')+a.visits[i]+' / 4')+
    rows(action(p?.area===i?L('약속 이행','Keep promise'):L('방문','Visit'),'visit:'+i)+
@@ -88,6 +108,7 @@ export function storyPanel(s,ctx,view){
    return line(title(s,f.target,L)+' · '+(rank===f.target?L('재선','Defense'):L('도전','Challenge')),L('모의 예상 ','Projection ')+f.score+'%')+
     note(L('짝수 해 4분기 말에 개표합니다. 지역별 득표율에 가중치를 적용해 50%를 넘어야 합니다. 예상치에는 최대 ±4%p의 개표 변동이 남습니다.','Count at the end of Q4 in even years. Win above 50% weighted support. Each area may shift up to 4 pp.'))+
     note(f.name+' · '+L(...regions[f.zone])+' '+L('조직 강화','field push')+' · '+L('경쟁 강도 ','Pressure ')+a.pressure+' / 4 · '+L('당내 부담 ','Party penalty ')+f.vetting)+
+    note(L('최근 8분기 실적 ','Record over 8 quarters ')+f.recordScore+' / '+f.hurdle+' · '+L('약속 이행 1점씩, 법안 통과 2점 (항목별 최대 2점). 미달 감점 ','Kept promises +1, passed bills +2 (cap 2 each). Shortfall penalty ')+f.scrutiny.toFixed(1)+'%p')+
     '<div class="arc-grid">'+f.areas.map((v,i)=>'<section>'+line(L(...regions[i]),v.forecast+'%')+'<progress aria-label="'+L(...regions[i])+'" max="100" value="'+v.forecast+'"></progress>'+note(L('비중 ','Weight ')+v.weight+'% · '+L('활동 ','Reach ')+v.visits)+action(L('이 지역 방문','Visit area'),'visit:'+i)+'</section>').join('')+'</div>'+
     note(L('업무 다양성과 방문, 평판이 반영됩니다. 재선에 실패하면 직위를 잃고, 상위직 도전 실패 시 기존 직위를 유지합니다.','Work variety, visits and standing count. Losing a defense costs your seat. A failed bid for higher office keeps it.'))+
     rows((rank>0&&rank<5?call(a.defend?L('상위직 도전','Run higher'):L('현직 방어','Defend seat'),'target',last?.year===s.year):'')+(a.losses?action(L('재도전 조직 +3','Comeback +3'),'return',!!a.recovery):''))+

@@ -10,7 +10,7 @@ const modes=['staff','state51','alternate'];
 export function currentStory(s){
  if(s.arc?.version===1)return s.arc;
  const past=s.mode==='state51'?s.v18?.localElections||[]:s.elections||[];
- return {version:1,started:turn(s),last:0,serial:1,standing:0,visits:[0,0,0],allies:[0,0,0],promise:null,
+ return {version:1,started:s.v18?.startedTurn??turn(s),last:0,serial:1,standing:0,visits:[0,0,0],allies:[0,0,0],promise:null,
     kept:0,broken:0,passed:0,bills:[],paper:[],rival:salt(s)%3,pressure:0,losses:0,
     recovery:0,endorsement:null,defend:false,legacy:[],previous:past.length,referral:0};
 }
@@ -19,8 +19,10 @@ export function record(s,a,key,id=null,name='',number=null){
  if(a.paper.length>160)a.paper.pop();
  a.standing=cap(a.standing,-5,7);
 }
+function pactOpen(a,now){return a.promise?.kind==='bus'&&now===a.promise.due}
 function settlePromise(s,a,area){
  const p=a.promise;if(!p||area!==p.area)return;
+ if(p.kind==='bus'){a.casework.phase=2;a.casework.kept=true}
  a.kept++;a.allies[area]=Math.min(5,a.allies[area]+1);a.standing+=2;
  a.promise=null;record(s,a,'kept',area,p.by);
 }
@@ -32,7 +34,21 @@ export function storyAction(s,command){
  const [cmd,str]=command.split(':'),id=/^[0-9]$/.test(str)?Number(str):-1;
  const region=id>=0&&id<3&&str!==undefined;
  const log=(...args)=>record(s,a,...args);
- if(cmd==='visit'&&region){
+ if(cmd==='case'&&[0,1].includes(id)&&s.mode!=='alternate'&&!a.promise&&!a.casework&&now<=8106){
+   a.casework={witness:id,phase:1,due:now+1};
+   a.promise={kind:'bus',area:1-id,by:contacts[1-id],due:now+1};
+   a.visits[id]=Math.min(4,a.visits[id]+1);
+   log('hearing',id,contacts[id]);
+ }else if(cmd==='brief'&&a.casework?.phase===1&&pactOpen(a,now)){
+   a.casework.phase=2;a.casework.kept=false;
+   if(s.mode==='staff')a.referral=1;
+   else a.visits[2]=Math.min(4,a.visits[2]+3);
+   log('brief');
+ }else if(cmd==='route'&&a.casework?.phase===2&&now>a.casework.due&&[0,1].includes(id)){
+   if(!a.casework.kept&&id!==a.casework.witness)return false;
+   a.casework.phase=3;a.casework.route=id;
+   a.allies[id]=Math.min(5,a.allies[id]+2);log('bus',id,contacts[id]);
+ }else if(cmd==='visit'&&region){
    a.visits[id]=Math.min(4,a.visits[id]+1);
    a.allies[id]=Math.min(5,a.allies[id]+1);
    log('visit',id,contacts[id]);settlePromise(s,a,id);
@@ -52,16 +68,17 @@ export function storyAction(s,command){
 }
 export function quarterChanged(s,was){
  if(!modes.includes(s.mode)||was===turn(s))return;
- const a=currentStory(s);s.arc=a;const log=(...args)=>record(s,a,...args);
+ const a=currentStory(s);if(!s.arc)a.started=Math.min(a.started,was);s.arc=a;const log=(...args)=>record(s,a,...args);
  if(a.promise&&turn(s)>a.promise.due){
-   const p=a.promise;a.promise=null;a.broken++;a.standing-=3;
+   const p=a.promise;if(p.kind==='bus'){a.casework.phase=2;a.casework.kept=false}
+   a.promise=null;a.broken++;a.standing-=3;
    a.allies[p.area]=Math.max(0,a.allies[p.area]-2);log('broken',p.area,p.by);
  }
  expireBill(s,a,log);
  if(s.mode==='staff'){
    const d=s.v18;
-   if(d.officeNotice?.type==='campaignEnded'&&a.ended!==d.officeNotice.name){
-     a.ended=d.officeNotice.name;
+   if(d.officeNotice?.type==='campaignEnded'&&a.ended!==d.officeNotice.name+':'+d.officeNotice.year&&d.officeNotice.year===s.year-1){
+     a.ended=d.officeNotice.name+':'+d.officeNotice.year;
      if(d.log.filter(x=>x.year===s.year-1&&x.key!=='rest').length>=3||a.kept){
        a.referral=1;log('referral',1,contacts[1]);
      }else log('contract');
@@ -70,15 +87,30 @@ export function quarterChanged(s,was){
  }
  if(s.quarter===1&&s.mode!=='staff'){
    a.pressure=cap(a.pressure+1,0,4);
+   // The opponent tracks the strongest field operation from the previous year.
+   a.watch=a.visits.some(Boolean)?a.visits.indexOf(Math.max(...a.visits)):(s.year+a.rival+a.pressure)%3;
    log('rival',rivalZone(s,a),rivals[a.rival]);
  }
 }
+// Learning and networking are distinct, once per quarter and never auto-awarded.
+export function routineChoice(s,choice){
+ if(s.mode!=='staff'||choice==='defer')return '';
+ const a=currentStory(s),now=turn(s);
+ if(a.routineAt===now)return '';
+ a.routineAt=now;s.arc=a;
+ if(choice==='research'){
+   a.portfolio=true;return 'portfolio';
+ }
+ const area=(now+a.rival)%3;
+ a.allies[area]=Math.min(5,a.allies[area]+1);
+ return 'tie'+area;
+}
 export function afterHire(s,role){
  const a=currentStory(s);s.arc=a;
- if(role==='office'){a.referral=0;a.endorsement=null}
+ if(role==='office'){a.portfolio=false;a.referral=0;a.endorsement=null}
  record(s,a,s.v18.officeNotice.type==='rejected'?'rejected':role);
 }
-const rivalZone=(s,a)=>(s.year+a.rival+a.pressure)%3;
+const rivalZone=(s,a)=>a.watch??(s.year+a.rival+a.pressure)%3;
 export function targetOffice(s){
  const a=currentStory(s),rank=s.v18.rank;
  return rank>0&&(a.defend||rank===5)?rank:rank+1;
@@ -97,12 +129,18 @@ export function forecast(s){
  const weighting=[[0,0,0],[60,25,15],[35,50,15],[45,20,35],[25,30,45],[34,33,33]][target];
  const penalty=({easy:-3,hard:3})[s.difficulty]||0;
  const vetting=s.party==='Independent'?0:Math.min(2,Math.max(0,1-a.standing));
+ const recent=a.paper.filter(n=>n.turn>=turn(s)-7);
+ const delivered=recent.filter(n=>n.key==='kept').length;
+ const laws=recent.filter(n=>n.key==='pass').length;
+ const hurdle=[0,0,1,2,3,4][target];
+ const recordScore=Math.min(hurdle,Math.min(2,delivered)+2*Math.min(1,laws));
+ const scrutiny=2.4*(hurdle-recordScore);
  const base=40.8+work+Math.min(4,(s.support-25)*.06)+Math.min(1.5,(d.trust-20)*.07)
-   +a.standing*.7+a.recovery+edge-(target-1)*1.45-penalty-a.pressure*.55-vetting;
+   +a.standing*.7+a.recovery+edge-(target-1)*1.45-penalty-a.pressure*.55-vetting-scrutiny;
  const areas=a.visits.map((count,i)=>({
-   weight:weighting[i],visits:count,forecast:cap(Math.round(base+count*3+a.allies[i]*.8+(a.endorsement===i?6:0)-(zone===i?3:0)),12,88)
+   weight:weighting[i],visits:count,forecast:cap(Math.round(base+Math.min(2,count)*3+Math.max(0,count-2)*1.25+a.allies[i]*.65+(a.endorsement===i?6:0)-(zone===i?3:0)),12,88)
  }));
- return {areas,target,zone,name:rivals[a.rival],vetting,score:weighted(areas,'forecast')};
+ return {areas,target,zone,delivered,laws,hurdle,recordScore,scrutiny,name:rivals[a.rival],vetting,score:weighted(areas,'forecast')};
 }
 function weighted(rows,key){return Math.round(rows.reduce((n,r)=>n+r.weight*r[key],0)/10)/10}
 export function settleLocal(s){

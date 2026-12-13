@@ -42,7 +42,7 @@ export function officeOptions(s,people=[],date=date18(s),margins={}){
  for(const person of people){const t=activeTerm(person,date);if(!t||t.state!==s.state||person.id===d.office?.id||!person.id||!person.name)continue;
  if(s.party!=='Independent'&&t.party!==s.party)continue;
  const service=tenure(person,date),safety=historicalSafety(s,t,margins),tier=safety?.tier??(service>=8?2:service>=3?1:0),vacancy=marketVacancy(s,d,person.id,tier);
- const chance=Math.min(.82,(s.arc?.referral ? .12 : 0)+([.43,.23,.08][tier]+Math.min(.25,d.xp/800)+Math.min(.10,(d.bestRank||0)*.015))/(1+vacancy.applicants*.08));
+ const chance=Math.min(.82,(s.arc?.referral ? .12 : 0)+(s.arc?.portfolio ? .05 : 0)+([.43,.23,.08][tier]+Math.min(.25,d.xp/800)+Math.min(.10,(d.bestRank||0)*.015))/(1+vacancy.applicants*.08));
  byTier[tier].push({id:person.id,name:person.name,type:t.type,state:t.state,district:t.district??null,service,tier,chance,safety,vacancy});
  }
  return byTier.flatMap(group=>group.sort((a,b)=>Number(b.vacancy.open)-Number(a.vacancy.open)||a.id.localeCompare(b.id)).slice(0,4));
@@ -71,7 +71,7 @@ export function applyCampaign18(s,id,people=[],rng=Math.random){
 }
 export function endCampaign18(s){
  const d=career18(s);if(s.mode!=='staff'||!d?.campaign||s.year<d.campaign.year||s.year===d.campaign.year&&s.quarter<4)return false;
- d.officeNotice={type:'campaignEnded',name:d.campaign.name};d.bestRank=Math.max(d.bestRank||0,d.rank);d.campaign=null;d.rank=0;d.trust=5;d.rankSince=stamp(s);return true;
+ d.officeNotice={type:'campaignEnded',name:d.campaign.name,year:d.campaign.year};d.bestRank=Math.max(d.bestRank||0,d.rank);d.campaign=null;d.rank=0;d.trust=5;d.rankSince=stamp(s);return true;
 }
 // Only confirmed exact-date records may end a fictional appointment; missing data never fires the player.
 export function reconcileOffice18(s,people=[],complete=false){

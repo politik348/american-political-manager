@@ -45,7 +45,7 @@ export function resolveRoute(r){
  // Outreach concentrates its upside in the two weakest simulated reporting areas.
  const targets=[...d.arenas].sort((a,b)=>a.share-b.share).slice(0,2);
  for(const area of d.arenas){
-   const local=choice===1||r.year===2000&&key==='organize';
+   const local=r.year===2000?key==='organize':choice===1;
    const gain=local&&hit?(targets.includes(area)?delta*1.85:0):delta;
    area.share=Math.max(15,Math.min(85,area.share+gain));
  }
@@ -62,7 +62,7 @@ export function yearPanel(r,L,button){
  const heading='<div class="arc-line"><strong>'+L(p.ko,p.en)+'</strong><small>W'+p.week+' · '+result+'</small></div>';
  const explain=({1960:L('성공하면 토론 준비 +3','Success adds 3 debate preparation'),2000:L('조직 활동 성공 시 하위 두 가상 구역에 집중','Successful field work concentrates on the two weakest simulated areas'),1976:L('신뢰도에도 영향','Also affects credibility'),1968:L('성공 시 피로 감소','Success reduces fatigue'),1932:L('성공 시 예산 +4','Success adds 4 budget')})[r.year]||'';
  const controls=[p.first,p.second].map((k,i)=>{
-   const local=i||r.year===2000&&k==='organize';
+   const local=r.year===2000?k==='organize':i===1;
    const label=L(...moves[k])+' · '+(local?L('접전 2곳','Two weakest'):L('전국','National'));
    const bonus=(i?1+p.weight*.45:1+p.risk*.65)*(local?1.85:1),cost=i?.35:p.risk*.45;
    return button((route.choice===i?'✓ ':'')+label+' <small>+'+bonus.toFixed(2)+' / −'+cost.toFixed(2)+'</small>','v17:route:'+i,'aria-pressed="'+(route.choice===i)+'"');
