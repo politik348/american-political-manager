@@ -108,6 +108,10 @@ export function storyPanel(s,ctx,view){
    return line(title(s,f.target,L)+' · '+(rank===f.target?L('재선','Defense'):L('도전','Challenge')),L('모의 예상 ','Projection ')+f.score+'%')+
     note(L('짝수 해 4분기 말에 개표합니다. 지역별 득표율에 가중치를 적용해 50%를 넘어야 합니다. 예상치에는 최대 ±4%p의 개표 변동이 남습니다.','Count at the end of Q4 in even years. Win above 50% weighted support. Each area may shift up to 4 pp.'))+
     note(f.name+' · '+L(...regions[f.zone])+' '+L('조직 강화','field push')+' · '+L('경쟁 강도 ','Pressure ')+a.pressure+' / 4 · '+L('당내 부담 ','Party penalty ')+f.vetting)+
+    (f.target>1?note(L('이번 선거의 요구 · ','Voter priority · ')+[
+      L(...regions[f.issueArea])+L(' 관련 법안 1건 가결 (최근 8분기)',' bill passed in 8 quarters'),
+      contacts[f.issueArea]+L(' 지지 확보',' endorsement'),L('세 지역 모두 활동 2회씩','Reach 2 in each region'),L('최근 8분기 약속 2회 이행','Keep two promises in 8 quarters')
+    ][f.issue]+' · '+(f.answered?L('충족 +2','Met +2'):L('미달 ','Not met ')+f.mandate.toFixed(1))+'%p'+(f.incumbentCost?L(' · 장기 재임 부담 −',' · Incumbency cost −')+f.incumbentCost+'%p':'')):'')+
     note(L('최근 8분기 실적 ','Record over 8 quarters ')+f.recordScore+' / '+f.hurdle+' · '+L('약속 이행 1점씩, 법안 통과 2점 (항목별 최대 2점). 미달 감점 ','Kept promises +1, passed bills +2 (cap 2 each). Shortfall penalty ')+f.scrutiny.toFixed(1)+'%p')+
     '<div class="arc-grid">'+f.areas.map((v,i)=>'<section>'+line(L(...regions[i]),v.forecast+'%')+'<progress aria-label="'+L(...regions[i])+'" max="100" value="'+v.forecast+'"></progress>'+note(L('비중 ','Weight ')+v.weight+'% · '+L('활동 ','Reach ')+v.visits)+action(L('이 지역 방문','Visit area'),'visit:'+i)+'</section>').join('')+'</div>'+
     note(L('업무 다양성과 방문, 평판이 반영됩니다. 재선에 실패하면 직위를 잃고, 상위직 도전 실패 시 기존 직위를 유지합니다.','Work variety, visits and standing count. Losing a defense costs your seat. A failed bid for higher office keeps it.'))+
@@ -119,7 +123,7 @@ export function storyPanel(s,ctx,view){
  function house(){
    const b=activeBill(a),locked=s.v18.rank<1;
    const heading=locked?note(L('가상 주에서 첫 당선 후 지역 대표로 법안을 제안할 수 있습니다.','Win office to propose a bill as a local representative.')):note(L('가상 주 의회 · 위원회 2표, 본회의 4표가 필요합니다. 모든 입법 활동은 분기 일정을 1회 사용합니다.','Simulated chamber · 2 committee votes and 4 floor votes required. Each step uses this quarter’s civic action.'));
-   const list=agendas.map((x,i)=>'<section>'+line(L(...x.title),L(...x.panel))+note(L(...x.body))+action(L('법안 발의','Introduce'),'file:'+i,locked||a.bills.some(v=>v.topic===i&&v.year===s.year))+'</section>').join('');
+   const list=agendas.map((x,i)=>'<section>'+line(L(...x.title),L(...x.panel))+note(L(...x.body)+' · '+L(...regions[x.area]))+action(L('법안 발의','Introduce'),'file:'+i,locked||a.bills.some(v=>v.topic===i&&v.year===s.year))+'</section>').join('');
    const rolls=v=>v.rolls.map(r=>'<p>'+dateText(r.turn)+' · '+L(...stages[r.stage])+' · '+r.yes+'/'+r.votes.length+'<br>'+r.votes.map(([i,ok])=>delegates[i]+(ok?L(' 찬성',' Yes'):L(' 반대',' No'))).join(' · ')+'</p>').join('');
    let current='';
    if(b){

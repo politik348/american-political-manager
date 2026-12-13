@@ -1,4 +1,4 @@
-import {turn,houseAction,expireBill} from './state-house.js';
+import {turn,houseAction,expireBill,agendas} from './state-house.js';
 
 export const contacts=['Nora Wells','Eli Brooks','June Carter-Lin'];
 export const rivals=['Morgan Vale','Casey Quinn','Drew Harper'];
@@ -134,13 +134,23 @@ export function forecast(s){
  const laws=recent.filter(n=>n.key==='pass').length;
  const hurdle=[0,0,1,2,3,4][target];
  const recordScore=Math.min(hurdle,Math.min(2,delivered)+2*Math.min(1,laws));
- const scrutiny=2.4*(hurdle-recordScore);
- const base=40.8+work+Math.min(4,(s.support-25)*.06)+Math.min(1.5,(d.trust-20)*.07)
-   +a.standing*.7+a.recovery+edge-(target-1)*1.45-penalty-a.pressure*.55-vetting-scrutiny;
+ const scrutiny=2*(hurdle-recordScore);
+ // A two-year public priority is visible before voters decide. It changes
+ // across cycles, and rewards responding to the actual rival and local need.
+ const year=s.year+s.year%2;
+ const issue=hash(['mandate',salt(s),year].join('/'))%4;
+ const issueArea=hash(['district',salt(s),year].join('/'))%3;
+ const localBill=recent.some(n=>n.key==='pass'&&agendas[n.id]?.area===issueArea);
+ const answered=[localBill,a.endorsement===issueArea,a.visits.every(v=>v>=2),delivered>=2][issue];
+ const mandate=target<2?0:answered?2:-Math.min(8,target*1.6);
+ const incumbentCost=target===5&&edge?Math.min(4,d.localElections.slice(-3).filter(r=>r.rank===5&&r.won).length*2):0;
+ const comebackFloor=target===1&&a.losses>0?Math.min(4,a.losses*1.5):0;
+ const base=40.8+work+comebackFloor+Math.min(4,(s.support-25)*.06)+Math.min(1.5,(d.trust-20)*.07)
+   +a.standing*.65+a.recovery+edge+mandate-incumbentCost-(target-1)*1.45-penalty-a.pressure*.55-vetting-scrutiny;
  const areas=a.visits.map((count,i)=>({
    weight:weighting[i],visits:count,forecast:cap(Math.round(base+Math.min(2,count)*3+Math.max(0,count-2)*1.25+a.allies[i]*.65+(a.endorsement===i?6:0)-(zone===i?3:0)),12,88)
  }));
- return {areas,target,zone,delivered,laws,hurdle,recordScore,scrutiny,name:rivals[a.rival],vetting,score:weighted(areas,'forecast')};
+ return {areas,target,zone,delivered,laws,hurdle,recordScore,scrutiny,issue,issueArea,answered,mandate,incumbentCost,name:rivals[a.rival],vetting,score:weighted(areas,'forecast')};
 }
 function weighted(rows,key){return Math.round(rows.reduce((n,r)=>n+r.weight*r[key],0)/10)/10}
 export function settleLocal(s){

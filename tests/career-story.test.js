@@ -112,3 +112,13 @@ test('20 election years have distinct plans with real effects even for matching 
  assert.equal(Object.keys(outputs).length,20);
  for(const [a,b] of [[1960,2000],[1916,1976],[1940,2016]])assert.notDeepEqual(outputs[a],outputs[b]);
 });
+test('higher offices expose their mandate before counting and reward it without a reroll',()=>{
+ const s=make();s.v18.rank=3;s.arc=currentStory(s);const f=forecast(s);
+ const area=f.issueArea;
+ if(f.issue===0)s.arc.paper.push({key:'pass',turn:turn(s),id:area});
+ if(f.issue===1)s.arc.endorsement=area;
+ if(f.issue===2)s.arc.visits=[2,2,2];
+ if(f.issue===3)for(let i=0;i<2;i++)s.arc.paper.push({key:'kept',turn:turn(s)-i});
+ const met=forecast(copy(s));assert.equal(met.issue,f.issue);assert.equal(met.answered,true);
+ assert.ok(met.score>f.score);assert.equal(met.mandate,2);
+});
