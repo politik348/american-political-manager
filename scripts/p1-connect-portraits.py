@@ -7,6 +7,7 @@ from collections import Counter,defaultdict
 from PIL import Image
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
+from p1_license import canonical_license
 spec=importlib.util.spec_from_file_location('collector',ROOT/'scripts/p1-auto-portraits.py')
 collector=importlib.util.module_from_spec(spec);spec.loader.exec_module(collector)
 def read(path): return json.loads((ROOT/path).read_text())
@@ -29,7 +30,7 @@ for x in pilot:
             if a: byalias[a].add(k)
 raw=read('data/p1-portraits.json')
 existing=read('data/p1-approved.json')
-results=[]; candidates=[]; hash_q=defaultdict(set); alias_q=defaultdict(set)
+results=[]; candidates=[]; normalized_licenses=[]; hash_q=defaultdict(set); alias_q=defaultdict(set)
 for q,p in raw.items():
     if p.get('sha256'):hash_q[p['sha256']].add(q)
     for a in p.get('aliases',[]):alias_q[a].add(q)
@@ -47,8 +48,10 @@ for q,p in raw.items():
             assert im.format=='WEBP' and im.size==(p['width'],p['height']) and 120<=min(im.size)<=max(im.size)<=768,'invalid WebP dimensions'
             im.load()
         assert LICENSE.fullmatch(p.get('license','')),'unsupported license'
+        license_url=p.get('licenseUrl')
         if p['license'].startswith('CC'):
-            assert https(p.get('licenseUrl'),{'creativecommons.org','www.creativecommons.org'},'/'),'invalid license URL'
+            license_url=canonical_license(p['license'],license_url)
+            assert license_url,'invalid or mismatched license URL'
             if p['license'].startswith('CC BY'):assert p.get('author'),'missing attribution'
         assert https(p.get('commons'),{'commons.wikimedia.org','en.wikipedia.org'},'/wiki/File:'),'invalid file source'
         assert https(p.get('original'),{'upload.wikimedia.org'},'/wikipedia/commons/'),'invalid image source'
@@ -71,6 +74,9 @@ for q,p in raw.items():
         assert p['id'] in aliases,'conflicting primary alias'
         row={k:p.get(k) for k in ('id','qid','name','sha256','path','commons','wikipedia','license','licenseUrl','author','date','modified','width','height')}
         row.update(aliases=aliases,status='metadata_connected_visual_review_pending',validation={'file':True,'rights':True,'roster':True,'individualVisualReview':False})
+        if license_url!=p.get('licenseUrl'):
+            row['licenseUrlOriginal']=p.get('licenseUrl'); row['licenseUrl']=license_url
+            normalized_licenses.append({'id':p['id'],'qid':q,'license':p['license'],'original':p.get('licenseUrl'),'canonical':license_url})
         candidates.append(row)
         results.append({'qid':q,'id':p['id'],'status':'connected','excludedAliases':sorted(set(ids)-set(aliases))})
     except (AssertionError,KeyError,ValueError,OSError,TypeError) as e:
@@ -79,5 +85,5 @@ for q,p in raw.items():
 assert candidates,'No portraits passed validation; refusing empty activation'
 save('data/p1-connected.json',candidates)
 counts=Counter(x['status'] for x in results)
-save('docs/P1-R4-ACTIVATION.json',{'sourceRecords':len(raw),'connected':counts['connected'],'held':counts['held'],'connectedAliases':len({a for p in candidates for a in p['aliases']}),'individuallyApproved':len(existing),'individualVisualReviewCompleted':False,'heldReasons':dict(Counter(x['reason'] for x in results if x['status']=='held')),'heldRecords':[x for x in results if x['status']=='held'],'excludedAliases':[x for x in results if x.get('excludedAliases')],'scope':'offline provenance and image integrity, not independent human visual inspection'})
+save('docs/P1-R4-ACTIVATION.json',{'sourceRecords':len(raw),'connected':counts['connected'],'held':counts['held'],'connectedAliases':len({a for p in candidates for a in p['aliases']}),'individuallyApproved':len(existing),'individualVisualReviewCompleted':False,'heldReasons':dict(Counter(x['reason'] for x in results if x['status']=='held')),'heldRecords':[x for x in results if x['status']=='held'],'excludedAliases':[x for x in results if x.get('excludedAliases')],'normalizedLicenseUrls':normalized_licenses,'scope':'offline provenance and image integrity, not independent human visual inspection'})
 print(json.dumps({'sourceRecords':len(raw),'connected':counts['connected'],'held':counts['held'],'individuallyApproved':len(existing)},ensure_ascii=False),flush=True)
