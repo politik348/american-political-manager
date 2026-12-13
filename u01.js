@@ -116,7 +116,7 @@ export function afterView(old,key,L){
     el.setAttribute('aria-label',name);
   }
   for(const el of document.querySelectorAll('#sidebar button.active'))el.setAttribute('aria-current','page');
-  for(const el of screen.querySelectorAll('.notice'))el.setAttribute('role','alert');
+  for(const el of screen.querySelectorAll(':scope > .notice'))el.setAttribute('role','alert');
   const form=find('#startform');
   if(form){
     const preview=()=>{const v=form.elements;
@@ -126,7 +126,7 @@ export function afterView(old,key,L){
     };
     form.addEventListener('input',preview);form.addEventListener('change',preview);preview();
   }
-  const status=screen.querySelector('.notice');
+  const status=screen.querySelector(':scope > .notice');
   if(status){reveal(status);return}
   if(old.focus.startsWith('[data-person-open'))origin=old.focus;
   if(old.action==='closeprofile'&&origin&&find(origin)){reveal(find(origin));return}

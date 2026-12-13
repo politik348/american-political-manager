@@ -292,3 +292,19 @@ dialog::backdrop {background:#060d18cc}
   .u-mode {display:flex}
   #sidebar .u-dock button,#sidebar .u-dock button[data-action="lobby:back"] {font-size:11px}
 }
+
+/* Contextual information inside a view is distinct from a failed action. */
+#screen .panel .notice,#screen [data-i1-appointment] {
+  display:block;position:static;white-space:normal;
+  background:#193550;color:var(--ink);border-color:#72b6e9;
+}
+#screen [data-i1-appointment] button {font-size:15px;min-height:44px;margin:8px 0}
+#screen [data-i1-appointment] strong {color:var(--info)}
+#screen [data-i1-appointment] p {margin-block:8px}
+#screen .profile:focus-within {border-color:#6182a1}
+#screen #u-contacts input,#screen #u-book input {min-width:min(145px,100%)}
+@media(max-width:640px){
+  #screen .toolbar #successor {width:100%}
+  #screen .v18-news-filters button {min-height:44px}
+  #screen [data-i1-appointment] button {width:100%}
+}

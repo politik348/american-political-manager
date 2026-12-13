@@ -3,13 +3,17 @@ import {newsCenter,newsLinks,majorNewsPanel} from './v18-news-ui.js';
 import {calendar18,currentEvent,genericEvent,sceneForCalendar,sceneChain,atQuarterEnd,paceDays} from './v18-calendar.js';
 const media=date=>+date.slice(0,4)<1930?'print':+date.slice(0,4)<1960?'radio':+date.slice(0,4)<1990?'tv':+date.slice(0,4)<2010?'cable':'digital';
 export function calendarPanel(s,ctx){const {L,esc,button,news,catalog,people,photo}=ctx,c=calendar18(s),p=currentEvent(s,news),action=(label,k,extra='')=>button(label,'v18:calendar:'+k,extra),href=(url,label)=>/^https:\/\//.test(url||'')?'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+label+'</a>':'',date=esc(c.date);
-const contacts=Object.entries(c.contacts).sort(([,a],[,b])=>b.last.localeCompare(a.last));
-const journal=contacts.map(([id,a])=>{
+const q=(ctx.journalQuery||'').toLowerCase();
+const contacts=Object.entries(c.contacts).filter(([id,a])=>!q||(id+' '+a.name).toLowerCase().includes(q)).sort(([,a],[,b])=>b.last.localeCompare(a.last));
+const pages=Math.max(1,Math.ceil(contacts.length/18)),page=Math.min(ctx.journalPage||0,pages-1);
+const controls=Object.keys(c.contacts).length?'<form class="toolbar" id="u-contacts"><input name="lookup" type="search" maxlength="100" aria-label="'+L('인연 검색','Search contacts')+'" placeholder="'+L('이름 또는 인물 ID','Name or person ID')+'" value="'+esc(ctx.journalQuery||'')+'"><button type="submit">'+L('찾기','Search')+'</button></form><p role="status">'+contacts.length+' '+L('명','people')+' · '+(page+1)+' / '+pages+'</p>'+
+ (pages>1?button(L('이전','Previous'),'ui:contacts-prev',page?'':'disabled')+button(L('다음','Next'),'ui:contacts-next',page===pages-1?'disabled':''):''):'';
+const journal=contacts.slice(page*18,page*18+18).map(([id,a])=>{
  const person=(ctx.allPeople||people).find(x=>x.id===id);
  return '<div class="u-contact">'+(person?photo(person):ctx.castPortrait?.({id,name:a.name})||'')+'<div><b>'+esc(a.name)+'</b><br><small>'+L('대화','Talks')+' '+a.count+' · '+esc(a.last)+'</small></div></div>';
 }).join('');
 const archive=newsCenter(c,news,ctx)+'<details class="panel v18-details" id="u-journal"><summary>'+L('대화 및 인연 기록','Conversation and contact journal')+' · '+c.conversations.length+'</summary>'+
- '<div class="u-contacts">'+journal+'</div>'+
+ controls+'<div class="u-contacts">'+journal+'</div>'+
  (c.conversations.length?'<h3>'+L('최근 대화','Recent conversations')+'</h3>':L('대화를 마치면 이곳에 기록됩니다.','Completed conversations will appear here.'))+
  c.conversations.slice(-12).reverse().map(a=>'<p>'+esc(a.date)+' · '+esc(a.id)+' · '+(a.kind==='scene'?L('역사 재구성','Archive reenactment'):L('가상 동료 업무','Fictional colleague'))+'</p>').join('')+'</details>';
 const header='<section class="v18-calendar"><div class="v18-date"><span>'+L('정치 일정','Political calendar')+'</span><strong data-v18-date="'+date+'">'+date+'</strong>'+(c.lastJump?'<small>'+c.lastJump+' '+L('일 진행','days advanced')+'</small>':'')+'</div><div class="v18-pace">'+Object.keys(paceDays).map((k,i)=>action(L(...[['몰입형','Immersive'],['일반형','Balanced'],['빠른 진행','Fast']][i])+' <small>'+paceDays[k]+L('일','d')+'</small>','pace:'+k,(p?'disabled ':'')+(c.pace===k?'class="primary" aria-pressed="true"':'aria-pressed="false"'))).join('')+'</div></section>';

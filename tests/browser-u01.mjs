@@ -38,13 +38,14 @@ async function inspect(width,height,variant,legacy){
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
   const view=await page.evaluate(()=>{
    const rect=s=>{const e=document.querySelector(s);return e?Math.round(e.getBoundingClientRect().top+scrollY):null};
-   const active=[...document.querySelectorAll('button,input,select,summary')].filter(x=>x.getClientRects().length&&!x.disabled);
+   const active=[...document.querySelectorAll('button,input,select,summary')].filter(x=>x.checkVisibility()&&!x.disabled);
    return {width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,
     next:rect('[data-action="v18:next"]'),search:rect('#search'),action:rect('.v18-work-focus'),
     unnamed:active.filter(e=>!e.labels?.length&&!e.innerText&&!e.ariaLabel&&!e.title).map(e=>e.id||e.tagName),
     smallButtons:active.filter(e=>e.tagName==='BUTTON'&&e.offsetHeight<44).length};
   });
   data.views[name]=view;
+  if(current&&view.unnamed.length)failures.push([width,name,view.unnamed]);
   if(current&&view.width>width+1)failures.push([width,name,view.width]);
   if(save)await page.screenshot({path:path.join(out,variant+'-'+width+'-'+name+'.png'),animations:'disabled'});
  };
@@ -55,6 +56,29 @@ async function inspect(width,height,variant,legacy){
   data.startMs=Date.now()-start;
   await page.waitForFunction(()=>document.documentElement.dataset.p1PortraitsReady==='true');
   await shot('lobby');
+  if(process.env.U01_EXTRA==='1'){
+   const group=g=>el('[data-group="'+g+'"]').click();
+   const tab=t=>el('[data-tab="'+t+'"]').click();
+   const menu=()=>el('#sidebar [data-action="lobby:back"]').click();
+   await click('lobby:quiz');await el('#study-form').waitFor();await shot('study');
+   await click('lobby:back');await click('lobby:challenges');await shot('challenges');await menu();
+   await click('lobby:career');await el('#careermode').selectOption('alternate');
+   await el('#startyear').selectOption('2026');await el('#startform button[type=submit]').click();
+   await el('#i1-notebook').waitFor({state:'attached'});await page.waitForFunction(()=>document.querySelector('#i1-pilot'));await shot('alternate');
+   await click('ui:notebook');await el('#u-book input').fill('P01');await el('#u-book button').click();await shot('book');
+   await group('home');await tab('inbox');await shot('inbox');await tab('events');await shot('events');
+   await group('career');await shot('development');await tab('relations');await shot('relations');
+   await group('campaign');await shot('warroom');await tab('elections');await shot('elections');
+   await group('government');assert.ok(await el('.notice').count());
+   await group('collection');await tab('states');await shot('states');await tab('history');await shot('history');
+   await tab('cards');await shot('cards');await group('settings');await shot('settings');await menu();
+   await click('lobby:new:career');await el('#careermode').selectOption('state51');await el('#startform button[type=submit]').click();await shot('state51');await menu();await shot('saved');
+   await el('#language').click();await shot('english');await click('lobby:career');await shot('english-office');
+   assert.deepEqual(errors,[]);
+ 
+   assert.deepEqual(consoleErrors,[]);
+   return;
+  }
   if(current){
    await page.keyboard.press('Tab');
    data.firstTab=await page.evaluate(()=>document.activeElement.className||document.activeElement.id);
@@ -122,6 +146,10 @@ async function inspect(width,height,variant,legacy){
    await el('[data-clear-news]').click();
    assert.equal(await filter.locator('[name=query]').inputValue(),'');
    await click('ui:journal');assert.ok(await el('#u-journal').evaluate(e=>e.open));
+   if(await el('#u-contacts').count()){
+    await el('#u-contacts input').fill('D000587');await el('#u-contacts button').click();
+    assert.equal(await el('.u-contact').count(),1);
+   }
   }
   const saved=await read();
   await el('#sidebar [data-action="lobby:back"]').click();
@@ -169,7 +197,7 @@ async function inspect(width,height,variant,legacy){
 }
 try{
  for(const [w,h] of sizes){
-  const old=base&&edit?await inspect(w,h,'before'):null;
+  const old=base&&edit&&process.env.U01_EXTRA!=='1'?await inspect(w,h,'before'):null;
   await inspect(w,h,'after',old);
  }
  assert.deepEqual(failures,[]);
