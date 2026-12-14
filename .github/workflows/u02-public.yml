@@ -1,0 +1,40 @@
+name: U02 public Pages verification
+on:
+  push:
+    branches: [qa/u02-release-616fc4d]
+permissions:
+  contents: read
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      APM_URL: https://politik348.github.io/american-political-manager/
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 6359c5dd383e37cdf2ccd65581f6cea2c10547e4
+          path: prior-u01
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Restore a real U01 save on Pages and check calendar, languages, defeat, promises, caches and offline
+        id: upgrade
+        run: |
+          python -m http.server 8001 --bind 127.0.0.1 -d prior-u01 > /tmp/apm-u01.log 2>&1 &
+          node tests/u02-public.mjs
+      - name: Play the complete legislative career on live Pages at 1440 and 390
+        if: always() && !cancelled()
+        run: node tests/browser-career-story.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-u02
+          path: u01-shots/*.png
+          retention-days: 14
