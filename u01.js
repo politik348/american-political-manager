@@ -121,7 +121,7 @@ export function afterView(old,key,L){
   if(form){
     const preview=()=>{const v=form.elements;
       find('#u-preview').textContent=[v.namedItem('name').value.trim()||'Alex Morgan',v.year.value,v.state.selectedOptions[0]?.text,v.party.selectedOptions[0]?.text].join('  ·  ');
-      find('#u-level').textContent=v.mode.value!=='alternate'?L('선거 난이도는 대체 역사 캠페인에 적용됩니다.','Election difficulty applies to alternate-history campaigns.'):
+      find('#u-level').textContent=v.mode.value==='staff'?L('보좌관 경력에는 선거 난이도가 적용되지 않습니다.','Election difficulty does not affect staff progression.'):v.mode.value==='state51'?L('가상 주의 지역별 선거 경쟁 강도에 적용됩니다.','Affects electoral competition in all three regions.'):
         L('선거 시작 점수, 자금과 상대 압박에 영향을 줍니다.','Affects starting score, funding and campaign pressure.');
     };
     form.addEventListener('input',preview);form.addEventListener('change',preview);preview();
@@ -136,6 +136,7 @@ export function afterView(old,key,L){
   if(action.startsWith('v18:news:read:'))return reveal(find('.v18-news-detail'));
   if(action==='v18:news:close')return reveal((article&&find(article))||find('.v18-news-center'));
   if(/^v18:news:(next|prev)$/.test(action))return reveal(find('.u-results'));
+  if(action==='v18:election')return reveal(find('.v18-feedback'));
   if(action==='v18:next'||/^v18:calendar:(ack|close)$/.test(action))return top();
   if(action.startsWith('v18:calendar:answer:'))return reveal(find('.encounter-result,.v18-feedback'));
   if(action.startsWith('v18:work:')||action==='v18:election'){

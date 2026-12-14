@@ -1,3 +1,4 @@
+import {settleLocal,afterHire,firstActivity} from './career-story.js';
 // V18 protected careers. Fictional progression only; historical data is never modified.
 export const protectedMode=s=>['staff','state51'].includes(s?.mode);
 export const modeLabel={staff:['실제 역사 · 보좌관','Historical staff'],state51:['가상 51번째 주','Fictional 51st state'],alternate:['대체 역사','Alternate history'],historyMode:['구버전 가상 커리어','Legacy fictional career']};
@@ -41,7 +42,7 @@ export function officeOptions(s,people=[],date=date18(s),margins={}){
  for(const person of people){const t=activeTerm(person,date);if(!t||t.state!==s.state||person.id===d.office?.id||!person.id||!person.name)continue;
  if(s.party!=='Independent'&&t.party!==s.party)continue;
  const service=tenure(person,date),safety=historicalSafety(s,t,margins),tier=safety?.tier??(service>=8?2:service>=3?1:0),vacancy=marketVacancy(s,d,person.id,tier);
- const chance=Math.min(.72,([.43,.23,.08][tier]+Math.min(.25,d.xp/800)+Math.min(.10,(d.bestRank||0)*.015))/(1+vacancy.applicants*.08));
+ const chance=Math.min(.82,(s.arc?.referral ? .12 : 0)+(s.arc?.portfolio ? .05 : 0)+([.43,.23,.08][tier]+Math.min(.25,d.xp/800)+Math.min(.10,(d.bestRank||0)*.015))/(1+vacancy.applicants*.08));
  byTier[tier].push({id:person.id,name:person.name,type:t.type,state:t.state,district:t.district??null,service,tier,chance,safety,vacancy});
  }
  return byTier.flatMap(group=>group.sort((a,b)=>Number(b.vacancy.open)-Number(a.vacancy.open)||a.id.localeCompare(b.id)).slice(0,4));
@@ -49,10 +50,10 @@ export function officeOptions(s,people=[],date=date18(s),margins={}){
 export function applyOffice18(s,id,people=[],rng=Math.random,margins={}){
  const d=career18(s);if(!d||s.mode!=='staff'||d.actionPoints<=0||d.done.includes('apply')||s.energy<8)return false;
  const job=officeOptions(s,people,date18(s),margins).find(x=>x.id===id);if(!job||!job.vacancy.open)return false;
- d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
+ firstActivity(s);d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
  const won=rng()<job.chance;
  if(won){job.vacancy.open=false;d.campaign=null;d.bestRank=Math.max(d.bestRank||0,d.rank);d.rank=Math.max(1,(d.bestRank||0)-1);d.office={id:job.id,name:job.name,type:job.type,state:job.state,district:job.district,tier:job.tier,since:stamp(s)};d.trust=5;d.rankSince=stamp(s);d.bestRank=Math.max(d.bestRank,d.rank);d.awards.push({type:'hire',rank:d.rank,year:s.year,quarter:s.quarter});}
- d.officeNotice={type:won?'hired':'rejected',name:job.name};return true;
+ d.officeNotice={type:won?'hired':'rejected',name:job.name};afterHire(s,'office');return true;
 }
 // Fictional newcomer campaigns only; no inference from future historical officeholding.
 export function campaignOptions(s,people=[]){
@@ -63,14 +64,14 @@ export function campaignOptions(s,people=[]){
 export function applyCampaign18(s,id,people=[],rng=Math.random){
  const d=career18(s);if(!d||s.mode!=='staff'||d.actionPoints<=0||d.done.includes('apply')||s.energy<8)return false;
  const j=campaignOptions(s,people).find(x=>x.id===id);if(!j?.vacancy.open)return false;
- d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
+ firstActivity(s);d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
  const won=rng()<Math.min(.8,(.65+d.xp/1000)/(1+.04*j.vacancy.applicants));
  if(won){j.vacancy.open=false;d.bestRank=Math.max(d.bestRank||0,d.rank);d.office=null;d.campaign={id:j.id,name:j.name,year:s.year,district:j.district};d.rank=1;d.rankSince=stamp(s);d.trust=5;}
- d.officeNotice={type:won?'campaignHired':'rejected',name:j.name};return true;
+ d.officeNotice={type:won?'campaignHired':'rejected',name:j.name};afterHire(s,'camp');return true;
 }
 export function endCampaign18(s){
  const d=career18(s);if(s.mode!=='staff'||!d?.campaign||s.year<d.campaign.year||s.year===d.campaign.year&&s.quarter<4)return false;
- d.officeNotice={type:'campaignEnded',name:d.campaign.name};d.bestRank=Math.max(d.bestRank||0,d.rank);d.campaign=null;d.rank=0;d.trust=5;d.rankSince=stamp(s);return true;
+ d.officeNotice={type:'campaignEnded',name:d.campaign.name,year:d.campaign.year};d.bestRank=Math.max(d.bestRank||0,d.rank);d.campaign=null;d.rank=0;d.trust=5;d.rankSince=stamp(s);return true;
 }
 // Only confirmed exact-date records may end a fictional appointment; missing data never fires the player.
 export function reconcileOffice18(s,people=[],complete=false){
@@ -100,6 +101,7 @@ export function career18(s){if(!protectedMode(s))return null;const d=s.v18||(s.v
 export function task18(s){const d=career18(s);if(!d)return null;if(d.pending?.turn===stamp(s))return d.pending;const i=(stamp(s)+d.rank)%paths.length;return {turn:stamp(s),focus:paths[i][0],followup:false}}
 export function work18(s,key,rng=Math.random){const d=career18(s);if(!d||!paths.some(p=>p[0]===key)&&key!=='rest'||d.actionPoints<=0||d.done.includes(key))return false;
 const task=task18(s);const fit=key===task.focus;const cost=key==='rest'?-22:fit?10:15;if(s.energy<cost)return false;
+if(key!=='rest')firstActivity(s);
 s.energy=cap(s.energy-cost);d.actionPoints--;d.done.push(key);
 let gain=0,trust=0,followup=false,outcome=null;
 if(key!=='rest'){
@@ -114,7 +116,7 @@ if(key!=='rest'){
  d.xp+=gain;if(followup)d.pending={turn:stamp(s)+1,focus:paths[(paths.findIndex(p=>p[0]===key)+1)%paths.length][0],followup:true};
 }
 d.feedback={key,gain,trust,energy:-cost,fit,followup,outcome,rank:null};d.log.unshift({year:s.year,quarter:s.quarter,...d.feedback});d.log=d.log.slice(0,100);return true;}
-export function canLocalElection(s){const d=career18(s);return !!d&&s.mode==='state51'&&s.quarter===4&&s.year%2===0&&d.rank<stateRanks.length-1&&!d.localElections.some(e=>e.year===s.year)&&d.actionPoints===0;}
-export function localElection(s){if(!canLocalElection(s))return false;const d=career18(s),target=d.rank+1;const score=cap(Math.round(s.support*.55+d.trust*.2+Math.min(100,d.xp/2)*.25));const won=score>=35+target*6;const result={year:s.year,rank:target,score,won,fictional:true};d.localElections.push(result);if(won){d.rank=target;d.awards.push({type:'election',rank:target,year:s.year,quarter:s.quarter});s.support=cap(s.support-15)}d.feedback={election:result};return true;}
+export function canLocalElection(s){const d=career18(s);return !!d&&s.mode==='state51'&&s.quarter===4&&s.year%2===0&&d.rank<stateRanks.length&&!d.localElections.some(e=>e.year===s.year)&&d.actionPoints===0;}
+export function localElection(s){if(!canLocalElection(s))return false;return settleLocal(s)}
 export function next18(s){const d=career18(s);if(!d||d.actionPoints>0||canLocalElection(s)||s.year===2026&&s.quarter===4)return false;if(s.mode==='staff'){promotionReview18(s);endCampaign18(s);}s.quarter++;if(s.quarter===5){s.quarter=1;s.year++;s.age++}s.energy=cap(s.energy+18);d.actionPoints=2;d.done=[];d.feedback=null;return true;}
 export function careerAction18(s,action,people=[],margins={}){if(!protectedMode(s))return false;if(action==='next')return next18(s);if(action==='election')return localElection(s);if(action.startsWith('apply:'))return applyOffice18(s,action.slice(6),people,Math.random,margins);if(action.startsWith('campaign:'))return applyCampaign18(s,action.slice(9),people);if(action.startsWith('work:'))return work18(s,action.slice(5));return false;}
