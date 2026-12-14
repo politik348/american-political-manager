@@ -1,4 +1,4 @@
-import {settleLocal,afterHire} from './career-story.js';
+import {settleLocal,afterHire,firstActivity} from './career-story.js';
 // V18 protected careers. Fictional progression only; historical data is never modified.
 export const protectedMode=s=>['staff','state51'].includes(s?.mode);
 export const modeLabel={staff:['실제 역사 · 보좌관','Historical staff'],state51:['가상 51번째 주','Fictional 51st state'],alternate:['대체 역사','Alternate history'],historyMode:['구버전 가상 커리어','Legacy fictional career']};
@@ -50,7 +50,7 @@ export function officeOptions(s,people=[],date=date18(s),margins={}){
 export function applyOffice18(s,id,people=[],rng=Math.random,margins={}){
  const d=career18(s);if(!d||s.mode!=='staff'||d.actionPoints<=0||d.done.includes('apply')||s.energy<8)return false;
  const job=officeOptions(s,people,date18(s),margins).find(x=>x.id===id);if(!job||!job.vacancy.open)return false;
- d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
+ firstActivity(s);d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
  const won=rng()<job.chance;
  if(won){job.vacancy.open=false;d.campaign=null;d.bestRank=Math.max(d.bestRank||0,d.rank);d.rank=Math.max(1,(d.bestRank||0)-1);d.office={id:job.id,name:job.name,type:job.type,state:job.state,district:job.district,tier:job.tier,since:stamp(s)};d.trust=5;d.rankSince=stamp(s);d.bestRank=Math.max(d.bestRank,d.rank);d.awards.push({type:'hire',rank:d.rank,year:s.year,quarter:s.quarter});}
  d.officeNotice={type:won?'hired':'rejected',name:job.name};afterHire(s,'office');return true;
@@ -64,7 +64,7 @@ export function campaignOptions(s,people=[]){
 export function applyCampaign18(s,id,people=[],rng=Math.random){
  const d=career18(s);if(!d||s.mode!=='staff'||d.actionPoints<=0||d.done.includes('apply')||s.energy<8)return false;
  const j=campaignOptions(s,people).find(x=>x.id===id);if(!j?.vacancy.open)return false;
- d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
+ firstActivity(s);d.actionPoints--;d.done.push('apply');s.energy=cap(s.energy-8);d.feedback=null;
  const won=rng()<Math.min(.8,(.65+d.xp/1000)/(1+.04*j.vacancy.applicants));
  if(won){j.vacancy.open=false;d.bestRank=Math.max(d.bestRank||0,d.rank);d.office=null;d.campaign={id:j.id,name:j.name,year:s.year,district:j.district};d.rank=1;d.rankSince=stamp(s);d.trust=5;}
  d.officeNotice={type:won?'campaignHired':'rejected',name:j.name};afterHire(s,'camp');return true;
@@ -101,6 +101,7 @@ export function career18(s){if(!protectedMode(s))return null;const d=s.v18||(s.v
 export function task18(s){const d=career18(s);if(!d)return null;if(d.pending?.turn===stamp(s))return d.pending;const i=(stamp(s)+d.rank)%paths.length;return {turn:stamp(s),focus:paths[i][0],followup:false}}
 export function work18(s,key,rng=Math.random){const d=career18(s);if(!d||!paths.some(p=>p[0]===key)&&key!=='rest'||d.actionPoints<=0||d.done.includes(key))return false;
 const task=task18(s);const fit=key===task.focus;const cost=key==='rest'?-22:fit?10:15;if(s.energy<cost)return false;
+if(key!=='rest')firstActivity(s);
 s.energy=cap(s.energy-cost);d.actionPoints--;d.done.push(key);
 let gain=0,trust=0,followup=false,outcome=null;
 if(key!=='rest'){

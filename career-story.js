@@ -1,4 +1,4 @@
-import {turn,houseAction,expireBill,agendas} from './state-house.js';
+import {turn,houseAction,expireBill,agendas,canLegislate,available,openPact,closePact,trustOf,reconcilePact} from './state-house.js';
 
 export const contacts=['Nora Wells','Eli Brooks','June Carter-Lin'];
 export const rivals=['Morgan Vale','Casey Quinn','Drew Harper'];
@@ -14,8 +14,30 @@ export function currentStory(s){
     kept:0,broken:0,passed:0,bills:[],paper:[],rival:salt(s)%3,pressure:0,losses:0,
     recovery:0,endorsement:null,defend:false,legacy:[],previous:past.length,referral:0};
 }
+const landmarks=new Set(['first','promoted','office','camp','contract','won','lost','held','pass',
+ 'deal','endorse','split','broken','retired','resumed','return','referral','bus']);
+export function history(a){
+ // Older development saves have only newspaper entries. Keep the recorded
+ // dates, never invent an earlier event that has already fallen off the feed.
+ return a.milestones??a.paper.filter(n=>landmarks.has(n.key)).slice().reverse();
+}
+export function firstActivity(s){
+ if(!modes.includes(s.mode))return;
+ const a=currentStory(s);
+ if(a.activityKnown)return;
+ a.activityKnown=true;s.arc=a;
+ const d=s.v18;
+ if(!a.paper.length&&!a.previous&&!a.bills.length&&!d?.log?.length&&!d?.awards?.length&&!d?.rank&&
+    !d?.xp&&!d?.done?.length&&(!s.history?.length||s.mode==='alternate'&&s.history.length===1)&&
+    (s.elections?.length||0)===(s.generationStart||0)&&a.started===turn(s)){
+   record(s,a,'first');
+ }
+}
 export function record(s,a,key,id=null,name='',number=null){
- a.paper.unshift({turn:turn(s),key,id,name,number});
+ const event={turn:turn(s),key,id,name,number};
+ a.milestones??=history(a);
+ if(landmarks.has(key))a.milestones.push(event);
+ a.paper.unshift(event);
  if(a.paper.length>160)a.paper.pop();
  a.standing=cap(a.standing,-5,7);
 }
@@ -24,7 +46,7 @@ function settlePromise(s,a,area){
  const p=a.promise;if(!p||area!==p.area)return;
  if(p.kind==='bus'){a.casework.phase=2;a.casework.kept=true}
  a.kept++;a.allies[area]=Math.min(5,a.allies[area]+1);a.standing+=2;
- a.promise=null;record(s,a,'kept',area,p.by);
+ closePact(a,p,true,turn(s));record(s,a,'kept',area,p.by);
 }
 export function storyAction(s,command){
  if(!modes.includes(s.mode)||s.development?.retired||s.politics?.active&&!s.politics.active.finished)return false;
@@ -33,10 +55,14 @@ export function storyAction(s,command){
  if(a.last===now||a.retired)return false;
  const [cmd,str]=command.split(':'),id=/^[0-9]$/.test(str)?Number(str):-1;
  const region=id>=0&&id<3&&str!==undefined;
- const log=(...args)=>record(s,a,...args);
- if(cmd==='case'&&[0,1].includes(id)&&s.mode!=='alternate'&&!a.promise&&!a.casework&&now<=8106){
+ const log=(...args)=>{
+   if(!s.arc)s.arc=a;
+   firstActivity(s);
+   record(s,a,...args);
+ };
+ if(cmd==='case'&&[0,1].includes(id)&&s.mode!=='alternate'&&available(a,contacts[1-id],now)&&!a.casework&&now<=8106){
    a.casework={witness:id,phase:1,due:now+1};
-   a.promise={kind:'bus',area:1-id,by:contacts[1-id],due:now+1};
+   openPact(a,now,{kind:'bus',area:1-id,by:contacts[1-id]});
    a.visits[id]=Math.min(4,a.visits[id]+1);
    log('hearing',id,contacts[id]);
  }else if(cmd==='brief'&&a.casework?.phase===1&&pactOpen(a,now)){
@@ -49,29 +75,41 @@ export function storyAction(s,command){
    a.casework.phase=3;a.casework.route=id;
    a.allies[id]=Math.min(5,a.allies[id]+2);log('bus',id,contacts[id]);
  }else if(cmd==='visit'&&region){
+   reconcilePact(a);
    a.visits[id]=Math.min(4,a.visits[id]+1);
    a.allies[id]=Math.min(5,a.allies[id]+1);
+   for(const rel of Object.values(a.relationships||{})){
+     if(rel.area===id&&rel.trust<0&&now>=rel.until)rel.trust++;
+   }
    log('visit',id,contacts[id]);settlePromise(s,a,id);
- }else if(cmd==='pledge'&&region&&!a.promise&&now<2026*4+4){
-   a.promise={kind:'field',by:contacts[id],area:id,due:now+1};
-   a.visits[id]=Math.min(4,a.visits[id]+2);log('pledge',id,contacts[id]);
- }else if(cmd==='ask'&&region&&a.allies[id]>=2&&a.endorsement===null){
+ }else if(cmd==='pledge'&&region&&available(a,contacts[id],now)){
+   openPact(a,now,{kind:'field',by:contacts[id],area:id});
+   log('pledge',id,contacts[id]);
+ }else if(cmd==='ask'&&region&&a.allies[id]>=2&&a.endorsement===null&&!a.referral&&trustOf(a,contacts[id])>=0){
    a.allies[id]-=2;a.endorsement=id;
    if(s.mode==='staff'){a.referral=1;log('referral',id,contacts[id])}
    else log('endorse',id,contacts[id]);
  }else if(cmd==='return'&&a.losses>0&&!a.recovery){
+   if(s.mode==='state51'){
+     if(s.energy<12)return false;
+     s.energy-=12;
+   }
    a.recovery=3;log('return',null,rivals[a.rival]);
- }else if(cmd==='repair'&&a.broken>0&&a.standing<2){
-   a.standing+=2;log('repair');
+ }else if(cmd==='repair'&&a.broken>(a.hearings||0)&&a.standing<2){
+   a.hearings=(a.hearings||0)+1;a.standing+=2;log('repair');
  }else if(!houseAction(s,a,cmd,id,log))return false;
  a.last=now;s.arc=a;return true;
 }
 export function quarterChanged(s,was){
  if(!modes.includes(s.mode)||was===turn(s))return;
- const a=currentStory(s);if(!s.arc)a.started=Math.min(a.started,was);s.arc=a;const log=(...args)=>record(s,a,...args);
+ const a=currentStory(s);if(!s.arc)a.started=Math.min(a.started,was);s.arc=a;reconcilePact(a);const log=(...args)=>record(s,a,...args);
  if(a.promise&&turn(s)>a.promise.due){
    const p=a.promise;if(p.kind==='bus'){a.casework.phase=2;a.casework.kept=false}
-   a.promise=null;a.broken++;a.standing-=3;
+   closePact(a,p,false,turn(s));a.broken++;a.standing-=3;
+   if(p.kind==='vote'||a.endorsement===p.area){
+     if(a.endorsement===p.area){a.endorsement=null;a.referral=0}
+     log('split',p.area,p.by);
+   }
    a.allies[p.area]=Math.max(0,a.allies[p.area]-2);log('broken',p.area,p.by);
  }
  expireBill(s,a,log);
@@ -108,16 +146,26 @@ export function routineChoice(s,choice){
 export function afterHire(s,role){
  const a=currentStory(s);s.arc=a;
  if(role==='office'){a.portfolio=false;a.referral=0;a.endorsement=null}
- record(s,a,s.v18.officeNotice.type==='rejected'?'rejected':role);
+ record(s,a,s.v18.officeNotice.type==='rejected'?'rejected':role,null,s.v18.officeNotice.name);
 }
+const electionYear=s=>s.year+s.year%2+(s.v18.localElections.at(-1)?.year===s.year?2:0);
 const rivalZone=(s,a)=>a.watch??(s.year+a.rival+a.pressure)%3;
+const regionalBase={Democrat:[3,0,-3],Republican:[-3,0,3],Independent:[-1,2,-1]};
+// Synthetic state only. Calendar shocks are shared across candidates and saved games.
+// Name and party seed the opposition. The draw is stable through reloads.
+export function conditions(s,a,year,target){
+ const tide=hash('state-wave/'+year)%7-3;
+ const wave=s.party==='Democrat'?tide:s.party==='Republican'?-tide:1-Math.abs(tide);
+ const strength=hash([salt(s),year,a.rival,target].join('~'))%7-3;
+ return {wave,strength,lean:regionalBase[s.party]||[0,0,0]};
+}
 export function targetOffice(s){
  const a=currentStory(s),rank=s.v18.rank;
  return rank>0&&(a.defend||rank===5)?rank:rank+1;
 }
 export function changeTarget(s){
  const d=s.v18,a=currentStory(s);
- if(s.mode!=='state51'||d.rank<1||d.rank===5||d.localElections.some(e=>e.year===s.year)||a.retired)return false;
+ if(s.mode!=='state51'||d.rank<1||d.rank===5||a.retired||s.v18.calendar?.pending)return false;
  a.defend=!a.defend;s.arc=a;return true;
 }
 export function forecast(s){
@@ -125,32 +173,44 @@ export function forecast(s){
  const cycle=d.log.filter(x=>x.year>=s.year-(s.year%2?0:1)&&x.key!=='rest');
  const variety=new Set(cycle.map(x=>x.key)).size;
  const work=Math.min(5,cycle.length*.38+variety*.55);
- const edge=target===d.rank?2:0;
+ const defense=target===d.rank;
+ const edge=defense?2:0;
+ const year=electionYear(s);
+ const {wave,strength,lean}=conditions(s,a,year,target);
  const weighting=[[0,0,0],[60,25,15],[35,50,15],[45,20,35],[25,30,45],[34,33,33]][target];
  const penalty=({easy:-3,hard:3})[s.difficulty]||0;
  const vetting=s.party==='Independent'?0:Math.min(2,Math.max(0,1-a.standing));
  const recent=a.paper.filter(n=>n.turn>=turn(s)-7);
- const delivered=recent.filter(n=>n.key==='kept').length;
+ const delivered=new Set(recent.filter(n=>n.key==='kept').map(n=>n.name??n.turn)).size;
  const laws=recent.filter(n=>n.key==='pass').length;
+ const field=new Set(recent.filter(n=>n.key==='visit').map(n=>n.id)).size;
  const hurdle=[0,0,1,2,3,4][target];
- const recordScore=Math.min(hurdle,Math.min(2,delivered)+2*Math.min(1,laws));
- const scrutiny=2*(hurdle-recordScore);
- // A two-year public priority is visible before voters decide. It changes
- // across cycles, and rewards responding to the actual rival and local need.
- const year=s.year+s.year%2;
- const issue=hash(['mandate',salt(s),year].join('/'))%4;
+ // Executive and local candidates can meet every requirement without filing a bill.
+ const service=canLegislate(s)?2*Math.min(1,laws):Math.max(0,field-1);
+ const recordScore=Math.min(hurdle,Math.min(2,delivered)+service);
+ const scrutiny=1.4*(hurdle-recordScore);
+ const issue=(canLegislate(s)?[0,1,2,3]:[4,1,2,3])[hash(['mandate',salt(s),year].join('/'))%4];
  const issueArea=hash(['district',salt(s),year].join('/'))%3;
  const localBill=recent.some(n=>n.key==='pass'&&agendas[n.id]?.area===issueArea);
- const answered=[localBill,a.endorsement===issueArea,a.visits.every(v=>v>=2),delivered>=2][issue];
- const mandate=target<2?0:answered?2:-Math.min(8,target*1.6);
- const incumbentCost=target===5&&edge?Math.min(4,d.localElections.slice(-3).filter(r=>r.rank===5&&r.won).length*2):0;
- const comebackFloor=target===1&&a.losses>0?Math.min(4,a.losses*1.5):0;
- const base=40.8+work+comebackFloor+Math.min(4,(s.support-25)*.06)+Math.min(1.5,(d.trust-20)*.07)
-   +a.standing*.65+a.recovery+edge+mandate-incumbentCost-(target-1)*1.45-penalty-a.pressure*.55-vetting-scrutiny;
- const areas=a.visits.map((count,i)=>({
-   weight:weighting[i],visits:count,forecast:cap(Math.round(base+Math.min(2,count)*3+Math.max(0,count-2)*1.25+a.allies[i]*.65+(a.endorsement===i?6:0)-(zone===i?3:0)),12,88)
- }));
- return {areas,target,zone,delivered,laws,hurdle,recordScore,scrutiny,issue,issueArea,answered,mandate,incumbentCost,name:rivals[a.rival],vetting,score:weighted(areas,'forecast')};
+ const answered=[localBill,a.endorsement===issueArea,a.visits.every(v=>v>=2),delivered>=2,a.visits[issueArea]>=3][issue];
+ const mandate=target<2?0:answered?2:-Math.min(4,target);
+ const incumbentCost=defense?Math.min(4,d.localElections.slice(-3).filter(r=>r.rank===target&&r.won).length*1.5):0;
+ const comebackFloor=target===1&&a.losses>0?Math.min(3,a.losses):0;
+ const credibility=2.8*Math.tanh(a.standing/5)+3*Math.tanh((s.support-25)/50)+Math.tanh((d.trust-20)/15);
+ // Rebuilding a campaign restores local operations first. Statewide races
+ // need a broad coalition, and a prior opponent can learn a repeated route.
+ const comeback=a.recovery*Math.min(1,(1+field)/4);
+ const outreach=target>=4?Math.max(0,3-field)*(target===5?2:1):0;
+ const last=d.localElections.at(-1);
+ const base=41.6+work+comebackFloor+credibility+comeback+edge+mandate-incumbentCost-outreach-(target-1)*1.15
+   -penalty-a.pressure*.4-vetting-scrutiny+wave-strength;
+ const areas=a.visits.map((count,i)=>{
+   const reach=7*(1-Math.pow(.55,count)),network=2.5*Math.tanh(a.allies[i]/3);
+   const counter=count>=2&&last?.areas?.[i]?.visits>=2&&zone===i?2:0;
+   const points=base+reach+network+lean[i]+(a.endorsement===i?5:0)-(zone===i?3:0)-counter;
+   return {weight:weighting[i],visits:count,lean:lean[i],counter,forecast:cap(Math.round(points),12,88)};
+ });
+ return {areas,target,year,wave,strength,service,outreach,comeback,zone,delivered,laws,hurdle,recordScore,scrutiny,issue,issueArea,answered,mandate,incumbentCost,name:rivals[a.rival],vetting,score:weighted(areas,'forecast')};
 }
 function weighted(rows,key){return Math.round(rows.reduce((n,r)=>n+r.weight*r[key],0)/10)/10}
 export function settleLocal(s){
@@ -158,17 +218,26 @@ export function settleLocal(s){
  // Fixed, private-to-save draw. Reloading a count cannot reroll an election.
  const areas=f.areas.map((r,i)=>({...r,share:cap(r.forecast+hash([salt(s),s.year,i].join('/'))%9-4,1,99)}));
  const score=weighted(areas,'share'),won=score>50,defense=before===f.target;
- const result={year:s.year,rank:f.target,score,won,fictional:true,areas,rival:f.name,defense,zone:f.zone,projected:f.score};
+ const result={year:s.year,rank:f.target,score,won,fictional:true,areas,rival:f.name,defense,zone:f.zone,projected:f.score,wave:f.wave,strength:f.strength,previousRank:before};
  d.localElections.push(result);
  if(won){
    d.rank=f.target;d.awards.push({type:'election',rank:d.rank,year:s.year,quarter:s.quarter});
    s.support=Math.max(25,s.support-15);a.losses=0;
  }else{
-   a.losses++;if(defense)d.rank=0;
+   a.losses++;
+   if(defense)d.rank=0;
+   else if(before>0){
+     // A failed promotion keeps the seat but drains the wider organization.
+     s.support=Math.max(25,s.support-12);
+     a.allies=a.allies.map(x=>Math.max(0,x-1));
+   }
  }
  a.standing+=won?1:-1;
+ if(!canLegislate(s))expireBill(s,a,(...args)=>record(s,a,...args));
  record(s,a,won?(defense?'held':'won'):'lost',f.target,f.name,score);
  a.pressure=cap(a.pressure+(won?1:-1),0,4);
+ a.allies=a.allies.map((n,i)=>a.visits[i]===0?Math.max(0,n-1):n);
+ if(defense&&won)a.allies[f.zone]=Math.min(5,a.allies[f.zone]+1);
  a.defend=false;a.recovery=0;a.endorsement=null;a.visits=[0,0,0];
  d.feedback={election:result};s.arc=a;return true;
 }
@@ -188,4 +257,8 @@ export function retireStory(s){
  const a=currentStory(s);
  if(!modes.includes(s.mode)||a.retired||s.v18?.calendar?.pending||s.politics?.active&&!s.politics.active.finished)return false;
  a.retired=turn(s);s.arc=a;record(s,a,'retired');return true;
+}
+export function resumeStory(s){
+ if(!['staff','state51'].includes(s.mode)||!s.arc?.retired)return false;
+ delete s.arc.retired;record(s,s.arc,'resumed');return true;
 }

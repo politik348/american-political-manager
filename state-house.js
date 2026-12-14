@@ -10,6 +10,47 @@ export const regions=[['도심','City'],['교외','Suburbs'],['농촌','Rural']]
 export const delegates=['Alex Reed','Lou Park','Theo Lane','Sam Fields','Ivy Hayes','Kim Ellis','Robin Bell'];
 export const stages=[['위원회 심사','Committee'],['본회의','Floor'],['가결','Passed'],['부결','Defeated'],['기한 만료','Lapsed']];
 export function activeBill(a){return a.bills.find(b=>b.stage<2)}
+// The simulated chamber is available only while holding one of the two state seats.
+export const canLegislate=s=>s.mode==='state51'&&[3,4].includes(s.v18?.rank)&&!s.arc?.retired;
+// Old U02 saves can contain a breached but still attached vote. Use only
+// explicit, dated evidence from the retained paper. Never change archived rolls.
+function priorBreach(a,b){
+ if(!b||b.friend==null||b.commitment||b.stage>=2||!b.opened)return;
+ return a.paper.find(n=>n.key==='broken'&&n.name===delegates[b.friend]&&n.turn>=b.opened);
+}
+export function reconcilePact(a){
+ const bill=activeBill(a),miss=priorBreach(a,bill);
+ if(!miss)return;
+ const links=a.relationships??={};
+ links[miss.name]??={trust:-3,area:miss.id,until:miss.turn+8};
+ bill.friend=null;bill.commitment='withdrawn';
+}
+export const trustOf=(a,name)=>a.relationships?.[name]?.trust??0;
+export function nextPact(a,name){
+ return a.relationships?.[name]?.until??0;
+}
+export function available(a,name,now){
+ return !a.promise&&now<8108&&now>=nextPact(a,name)&&trustOf(a,name)>=0;
+}
+export function openPact(a,now,p){
+ const rel=(a.relationships??={})[p.by]??={trust:0};
+ rel.until=now+8;
+ a.promise={...p,due:now+1};
+}
+export function closePact(a,p,kept,now){
+ const rel=(a.relationships??={})[p.by]??={trust:0};
+ rel.trust=kept?Math.min(3,rel.trust+1):Math.max(-4,Math.min(-2,rel.trust-3));
+ rel.until=Math.max(rel.until||0,now+(kept?6:8));
+ if(!kept)rel.area=p.area;
+ if(p.kind==='vote'){
+   const bill=a.bills.find(x=>x.id===p.bill);
+   if(bill){
+     bill.commitment=kept?'honored':'withdrawn';
+     if(!kept)bill.friend=null; // Historical roll calls are never recomputed.
+   }
+ }
+ a.promise=null;
+}
 export function division(a,b){
  const area=agendas[b.topic].area;
  return delegates.map((name,id)=>{
@@ -17,16 +58,26 @@ export function division(a,b){
    const bloc=seat%3;
    const home=(area+bloc)%3;
    const base=seat===0||seat===3||seat===4;
-   const amended=b.amended&&(seat===1||seat===5);
-   const supporter=b.friend===id;
-   const network=seat===6&&a.allies[home]>=2;
+   // Fixed constituency preferences depend on the bill and session. Support can
+   // shift at the floor. The preview and vote always use the same calculation.
+   const skeptical=(b.year+2*b.topic+seat+2*b.stage)%4===0;
+   const local=a.allies[home]>=2;
+   const amended=b.amended&&(seat===1||seat===5)&&(!skeptical||local);
+   const trust=trustOf(a,name);
+   const pact=b.friend===id&&!priorBreach(a,b)&&trust>=0&&b.commitment!=='withdrawn';
+   const supporter=pact&&(b.commitment==='honored'||trust>0||(!skeptical&&a.standing>=0));
+   const network=seat===6&&local;
    const yes=(base&&!(b.amended&&seat===3))||amended||supporter||network;
-   return {id,name,home,member:seat<3,yes,reason:supporter?['합의','Deal']:network?['지역 연대','Alliance']:amended?['수정안','Amendment']:yes?['원안 지지','Original']:['비용 우려','Cost']};
+   const reason=supporter?['합의 지지','Deal support']:network?['지역 연대','Alliance']:
+     amended?['수정안','Amendment']:yes?['원안 지지','Original']:pact?['방문 이행 대기','Visit pending']:
+     skeptical?['지역 반발','Local opposition']:['비용 우려','Cost'];
+   return {id,name,home,member:seat<3,yes,reason,trust};
  });
 }
 export const turn=s=>s.year*4+s.quarter;
 export function houseAction(s,a,cmd,arg,report){
- if(s.mode!=='state51'||s.v18.rank<1)return false;
+ if(!canLegislate(s)||a.retired)return false;
+ reconcilePact(a);
  const b=activeBill(a),now=turn(s);
  if(cmd==='file'){
   if(b||!Number.isInteger(arg)||!agendas[arg]||a.bills.some(x=>x.topic===arg&&x.year===s.year))return false;
@@ -40,9 +91,9 @@ export function houseAction(s,a,cmd,arg,report){
  const members=division(a,b);
  if(cmd==='deal'&&b.friend===null&&!a.promise){
    const m=members.find(x=>x.id===arg&&!x.yes&&(b.stage||x.member));
-   if(!m)return false;
-   b.friend=m.id;
-   a.promise={area:m.home,by:m.name,due:now+1,kind:'vote',bill:b.id};
+   if(!m||!available(a,m.name,now)||now>=b.due)return false;
+   b.friend=m.id;b.commitment='pending';
+   openPact(a,now,{area:m.home,by:m.name,kind:'vote',bill:b.id});
    report('deal',b.topic,m.name);return true;
  }
  if(cmd!=='vote')return false;
@@ -56,6 +107,7 @@ export function houseAction(s,a,cmd,arg,report){
  a.allies[area]=Math.min(5,a.allies[area]+1);report('pass',b.topic);return true;
 }
 export function expireBill(s,a,report){
+ reconcilePact(a);
  const b=activeBill(a);
- if(b&&turn(s)>b.due){b.stage=4;report('lapse',b.topic)}
+ if(b&&(!canLegislate(s)||turn(s)>b.due)){b.stage=4;report('lapse',b.topic)}
 }

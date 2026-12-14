@@ -59,7 +59,7 @@ test('legacy save remains unchanged on read. One extra action and a delayed favo
  assert.ok(storyAction(missed,'route:0'));assert.equal(missed.v18.actionPoints,2);
 });
 test('state committee deal, fulfilled visit, reported votes and floor passage are isolated',()=>{
- let s=make();assert.equal(storyAction(s,'file:0'),false);s.v18.rank=1;
+ let s=make();assert.equal(storyAction(s,'file:0'),false);s.v18.rank=3;
  assert.ok(storyAction(s,'file:0'));tick(s);
  assert.ok(storyAction(s,'deal:1'));assert.equal(s.arc.promise.by,'Lou Park');tick(s);
  s=copy(s);assert.ok(storyAction(s,'visit:1'));tick(s);
@@ -73,7 +73,7 @@ test('state committee deal, fulfilled visit, reported votes and floor passage ar
  assert.match(biography(copy(s),(ko,en)=>en),/Night transit/);
 });
 test('bill can fail, pass with a compromise or lapse, and staff cannot vote',()=>{
- let s=make();s.v18.rank=2;
+ let s=make();s.v18.rank=4;
  assert.ok(storyAction(s,'file:2'));tick(s);
  const abandoned=copy(s),compromise=copy(s);
  assert.ok(storyAction(s,'vote'));assert.equal(s.arc.bills[0].stage,3);

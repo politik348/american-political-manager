@@ -57,10 +57,13 @@ async function inspect(width,height){
    await page.goto(new URL('index.html',url).href);await click('lobby:career');
    await el('#careermode').selectOption('state51');await el('#startdifficulty').selectOption('normal');
    await el('#startform button[type=submit]').click();await click('v18:calendar:pace:fast');
-   for(let i=1;i<=4;i++){
-     await act('visit:'+((1960+i)%3));await nextQuarter();
+   await el('[data-action="arc:do:visit:0"]').waitFor();
+   for(let i=0;i<20;i++){
+     const state=await read();
+     if(state.v18.rank<3)assert.equal(await el('[data-action="arc:view:house"]').count(),0);
+     await act('visit:'+((state.year+state.quarter)%3));await nextQuarter();
+     if([3,11,19].includes(i))assert.equal((await read()).v18.rank,i===3?1:i===11?2:3);
    }
-   assert.equal((await read()).v18.rank,1);
    await view('race');await shot('race');await view('house');await act('file:0');await shot('file');
    await nextQuarter();await act('deal:1');await shot('deal');await page.reload();await click('lobby:load:p1');
    assert.equal((await read()).arc.promise.by,'Lou Park');
@@ -74,6 +77,9 @@ async function inspect(width,height){
    const file=await download;assert.match(fs.readFileSync(await file.path(),'utf8'),/Alex Morgan/);
    page.once('dialog',x=>x.accept());await click('arc:retire');await shot('life');
    await page.reload();await click('lobby:load:p1');await click('arc:resume');
+   const saved=await read();
+   assert.deepEqual(saved.arc.milestones.slice(-2).map(n=>n.key),['retired','resumed']);
+   assert.equal(saved.arc.bills[0].rolls.length,2);
    await el('#sidebar [data-action="lobby:back"]').click();
    await click('lobby:challenges');await click('v17:challenge:c1960');
    await click('v17:route:1');await el('.arc-year').scrollIntoViewIfNeeded();await shot('year');
